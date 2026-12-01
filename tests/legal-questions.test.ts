@@ -122,3 +122,39 @@ test("a saved willingness to complete a background check answers whether they ar
   assert.notEqual(ask("Are you willing to authorize a background check?"), "Yes");
   assert.notEqual(ask(willing, ["Yes", "No"], ""), "Yes");
 });
+
+// A form that limits applicants to the states it operates in: the saved state
+// against the listed ones, then the saved willingness to relocate.
+test("a question limiting applicants to listed states is answered from the saved state and willingness to relocate", async () => {
+  const { profileSchema } = await import("../src/shared/model");
+  const { proposals } = await import("../src/shared/matching");
+  const label = "To be considered for employment opportunities at Acme, you must reside within or be willing to relocate to one of the 8 states in which Acme operates. This includes AL, AZ, AR, CO, GA, VT, WY, and WI.";
+  const options = ["I live in one of the 8 states", "I do not live in and am NOT willing to relocate to one of the 8 states", "I do not live in but am willing to relocate to one of the 8 states"];
+  const ask = (state: string, willingToRelocate = "Yes", shuffled = false) =>
+    proposals(
+      [{ id: "x", label, kind: "radio", required: true, value: "", options: shuffled ? [...options].reverse() : options, revision: 1, protected: false }],
+      profileSchema.parse({ firstName: "Alex", lastName: "Rivera", email: "a@example.test", confirmed: true, facts: [], state, willingToRelocate }),
+    )[0]?.value;
+  assert.equal(ask("Georgia"), options[0]);
+  assert.equal(ask("GA", "No", true), options[0]);
+  assert.equal(ask("Virginia"), options[2]);
+  assert.equal(ask("VA", "Yes", true), options[2]);
+  assert.equal(ask("Virginia", "No"), options[1]);
+  assert.equal(ask("Virginia", ""), undefined);
+  assert.equal(ask(""), undefined);
+});
+
+test("a non-compete question that says to list N/A when there is none is answered so for an applicant saved as bound by none", async () => {
+  const { profileSchema, legalDetailChoices } = await import("../src/shared/model");
+  const { proposals } = await import("../src/shared/matching");
+  const ask = (label: string, agreements = legalDetailChoices.agreements[0]) =>
+    proposals(
+      [{ id: "x", label, kind: "textarea", required: true, value: "", options: [], revision: 1, protected: false }],
+      profileSchema.parse({ firstName: "Alex", lastName: "Rivera", email: "a@example.test", confirmed: true, facts: [], legal: { agreements } }),
+    )[0]?.value;
+  const asked = 'If you have a Non Competition/Non Solicitation Agreement with your present or previous employer, please describe the agreement below. If you do not, please list "N/A."';
+  assert.equal(ask(asked), "N/A");
+  assert.equal(ask("If you have a non-compete agreement with Acme, describe it. If none, write None"), "None");
+  assert.equal(ask(asked, "Bound by a non-compete with Contoso until 2027"), undefined);
+  assert.equal(ask("If you have a Non Competition Agreement with your present or previous employer, please describe the agreement below."), undefined);
+});

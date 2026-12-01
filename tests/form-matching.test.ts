@@ -3586,3 +3586,37 @@ test("a sponsorship question naming the work authorization document it is for is
   assert.equal(valueOf(asked, { kind: "select", options: ["No, I do not require sponsorship.", "Yes, I do require work authorization sponsorship."] }, citizen), "No, I do not require sponsorship.", "the sponsorship question was left as one asking for proof");
   assert.equal(valueOf("Can you provide a work authorization document on your first day?", yesNo, citizen), undefined);
 });
+
+// UltiPro: one box asked for the school, degree and GPA together and was
+// written the bare GPA.
+test("a free-text education question asking for school, degree and GPA is one composed line, not the bare GPA", () => {
+  const who = profileSchema.parse({
+    ...profile,
+    education: [
+      { organization: "Virginia Tech", title: "Bachelor of Science", fieldOfStudy: "Computer Science", startDate: "2020-08", endDate: "2024-05", gpa: "3.40", gpaScale: "4" },
+      { organization: "Penn State", title: "Master of Science", fieldOfStudy: "Data Science", startDate: "2025-08", endDate: "2099-12", current: true, gpa: "3.84", gpaScale: "4" },
+    ],
+  });
+  const ask = "Please list your highest level of education including the school you attended, degree, and your cumulative GPA upon graduation.";
+  assert.equal(
+    proposals([field(ask, { kind: "textarea" })], who)[0]?.value,
+    "Master of Science, Data Science, Penn State (expected December 2099), GPA 3.84; Bachelor of Science, Computer Science, Virginia Tech (May 2024)",
+    "composed education line",
+  );
+  assert.equal(proposals([field("Cumulative GPA")], who)[0]?.value, "3.84");
+  assert.equal(proposals([field("What is your GPA?")], who)[0]?.value, "3.84");
+});
+
+test("a question for current employees that tells external applicants to select N/A gets N/A unless the applicant works there", () => {
+  const who = { ...profile, applyingTo: { company: "Acme" }, work: [{ organization: "Contoso", title: "Analyst", startDate: "2023-01", endDate: "", location: "", details: "", current: true }] };
+  const asks = [
+    ["CURRENT EMPLOYEES: Have you notified your manager of your application? EXTERNAL APPLICANTS: Please select N/A.", ["Yes", "No", "N/A"]],
+    ["CURRENT EMPLOYEES: Do you agree to submit your last two performance appraisals with your application? EXTERNAL APPLICANTS: Please select N/A.", ["I agree", "I do not agree", "N/A"]],
+    ["Current employees only: have you told your manager? If you are not a current employee, select N/A.", ["Yes", "No", "N/A"]],
+  ] as const;
+  for (const [label, options] of asks) {
+    assert.equal(proposals([field(label, { kind: "radio", options: [...options] })], who)[0]?.value, "N/A", label);
+    const inside = { ...who, work: [{ ...who.work[0]!, organization: "Acme" }] };
+    assert.equal(proposals([field(label, { kind: "radio", options: [...options] })], inside)[0]?.value, undefined, `${label} (works there)`);
+  }
+});

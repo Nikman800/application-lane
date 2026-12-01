@@ -378,6 +378,19 @@ export function standingAnswer(field: Field, profile: Profile): Answer | undefin
     /^if (you were |you have |you are |you ve )?(been )?(employed|worked|an employee)\b.{0,40}\b(here|by us|for us|with us|previously|before|formerly)\b/.test(label) &&
     /\b(dates?|reason|leaving|position|title|supervisor|details?|explain|describe)\b/.test(label))
     return { value: "N/A" };
+  // "CURRENT EMPLOYEES: Have you notified your manager? EXTERNAL APPLICANTS:
+  // Please select N/A." (UltiPro's): a question for current employees that
+  // names the option an outsider picks. Chosen unless the applicant works for
+  // the employer applied to (or it cannot be told).
+  if (/^(radio|select|combobox)$/.test(field.kind) && /\bcurrent employees?\b/.test(label) &&
+    /\b(external (applicants?|candidates?)|not a current employee|non employees?|not currently employed (here|by us))\b.*\b(select|choose)\b/.test(label)) {
+    const option = field.options.find((candidate) => /^(n a|not applicable|does not apply)$/.test(normalize(candidate)));
+    if (!option) return;
+    const company = profile.applyingTo?.company || "";
+    const working = profile.work.filter((row) => row.current || !row.endDate);
+    const inside = company ? working.some((row) => sameEmployer(row.organization, company) !== "different") : working.length > 0 && profile.neverWorkedForApplyingCompanies !== true;
+    return inside ? undefined : { value: option };
+  }
   if (!topic) return companyFamily(field, profile);
   if (topic === "adult") return ageAnswer(field, profile);
   // Whether the employer's own advertised pay suits the applicant ("Does the

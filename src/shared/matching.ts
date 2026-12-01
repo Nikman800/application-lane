@@ -8,6 +8,7 @@ import {
   qualifiedBinarySentences,
 } from "./answers";
 import {
+  legalDetailChoices,
   normalize,
   usOrUnset,
   sensitiveQuestion,
@@ -17,14 +18,14 @@ import {
 } from "./model";
 import { legalQuestion, startDateMonth } from "./questions";
 import { degreeAliases, degreeLevel, expectedGraduation, graduated, highestRow, latestRow, levelRank, studying, thisMonth as currentMonth } from "./education";
-import { localDate, writtenDate } from "./dates";
+import { localDate, MONTH_NAMES, writtenDate } from "./dates";
 import { schoolNames } from "./schools";
 import { currencyListNames, salaryAnswer } from "./salary";
 import { dialCodes, dialCountry, splitPhone } from "./phone";
 import { isFluent, levelChoices, profileLanguages } from "./languages";
 import { profileFactAnswer, profileFactQuestion } from "./profile-facts";
 import globals from "../engine/config/globals.json" with { type: "json" };
-import { countriesNamed, countryCode, countryNamesOf, findRegion, placeCountry, type Geography } from "./geography";
+import { countriesNamed, countryCode, countryNamesOf, findRegion, placeCountry, regionsOf, type Geography } from "./geography";
 import { askedCountry, authorizationAnswer, authorizationEntry, citizenOf, citizenshipsOf, jobCountry, usCitizen, workAuthorizations } from "./authorization";
 
 const geography = globals as Geography;
@@ -685,6 +686,44 @@ export function profileAnswer(
   // A recognized calculation with missing or contradictory inputs stays
   // unanswered; a broader keyword rule must not turn it into a guess.
   if (profileFactQuestion(field)) return;
+  // "…you must reside within or be willing to relocate to one of the 34 states
+  // in which we operate. This includes AL, AZ, …": the applicant's saved state
+  // against the states the question lists. In one, they live there; in none,
+  // the saved willingness to relocate says which of the other two. An unknown
+  // state, or no saved willingness, leaves the question.
+  if (field.options.length >= 2 && /\b(reside|live)\b/.test(label) && /\brelocat\w*\b/.test(label) && /\bstates?\b/.test(label)) {
+    const us = regionsOf(geography, "US");
+    const listed = new Set([
+      ...[...field.label.matchAll(/\b[A-Z]{2}\b/g)].map((match) => match[0]).filter((code) => us.some((region) => region.code === code)),
+      ...us.filter((region) => region.names.some((name) => label.includes(normalize(name)))).map((region) => region.code),
+    ]);
+    const home = profile.state ? findRegion(geography, profile.state, profile.country || undefined) : undefined;
+    if (listed.size >= 5 && home?.country === "US") {
+      const meaning = (option: string) => {
+        const text = normalize(option);
+        if (/\bnot willing\b|\bunwilling\b/.test(text)) return "notWilling";
+        if (/\bwilling\b/.test(text)) return "willing";
+        return /\b(live|reside)\b/.test(text) && !/\b(not|don t)\b/.test(text) ? "live" : undefined;
+      };
+      const savedRelocate = (profile.willingToRelocate || "").trim();
+      const willing = /^yes\b/i.test(savedRelocate) ? "Yes" : /^no\b/i.test(savedRelocate) ? "No" : undefined;
+      const wanted = listed.has(home.code) ? "live" : willing === "Yes" ? "willing" : willing === "No" ? "notWilling" : undefined;
+      const options = field.options.filter((option) => meaning(option) === wanted);
+      if (wanted && options.length === 1) return { value: options[0] };
+    }
+  }
+  // "If you have a Non Competition/Non Solicitation Agreement with your present
+  // or previous employer, please describe it below. If you do not, please list
+  // "N/A."": an applicant saved as bound by none writes the token the question
+  // quotes. Any other saved value describes an agreement, which is theirs.
+  if (["textarea", "text"].includes(field.kind) && /\bnon ?(compet\w*|solicit\w*)\b/.test(label) &&
+      normalize(profile.legal?.agreements || "") === normalize(legalDetailChoices.agreements[0])) {
+    const noneToken = "(n\\/a|na|none|not applicable|nil)";
+    const quoted = field.label.match(/\bif (?:you (?:do not|don['’]t|have none)|none|not|there (?:is|are) none)\b[^"“'.]{0,40}\b(?:list|write|enter|type|put|state|respond|answer)\b[^"“'.]{0,12}["“'‘]([^"”'’]{1,20})["”'’]/i);
+    const bare = field.label.match(new RegExp(`\\bif (?:you (?:do not|don['’]t|have none)|none|not)\\b[^"“'.]{0,40}\\b(?:list|write|enter|type|put|state|respond|answer)\\s+${noneToken}(?![\\w/])`, "i"));
+    const token = (quoted?.[1] || bare?.[1] || "").trim().replace(/[.,;]+$/, "");
+    if (token && new RegExp(`^${noneToken}$`, "i").test(token)) return { value: token };
+  }
   // "How are you eligible to work in this location?" as a list of ways: a
   // citizen or permanent resident of the job's country is the one that needs
   // no visa (Tailspin). Left when the job's country
@@ -1473,6 +1512,29 @@ function studyAndPayAnswer({ field, profile, label, saved, asked, educationRow }
   const finished = latestRow(profile.education.filter((row) => !row.current && !(row.endDate && row.endDate.slice(0, 10) > localDate())));
   const gpaRow = educationRow ?? (earned ? (finished?.gpa?.trim() ? finished : undefined) : latestRow(profile.education.filter((row) => row.gpa?.trim())));
   const gpa = gpaRow?.gpa?.trim() || "";
+  // A box to write in that asks for several parts of one's education at once
+  // ("…your highest level of education including the school you attended,
+  // degree, and your cumulative GPA", UltiPro's) is one line for the highest
+  // row, never the bare GPA the GPA rules below would write.
+  if (/^(text|textarea)$/.test(field.kind) && !field.options.length && /\b(c?gpa|grade point average)\b/.test(label) &&
+    /\b(school|university|college|institution)\b/.test(label) && /\b(degree|education)\b/.test(label) && profile.education.length) {
+    const top = highestRow(profile.education) ?? latestRow(profile.education);
+    if (!top) return;
+    const monthYear = (date: string) => (/^\d{4}-\d{2}/.test(date) ? `${MONTH_NAMES[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}` : "");
+    const underWay = (row: typeof top) => Boolean(row.current || (row.endDate && row.endDate.slice(0, 7) >= currentMonth()));
+    const line = (row: typeof top, withGpa: boolean) => {
+      const ends = monthYear(row.endDate);
+      const school = row.organization.trim() && (ends ? `${row.organization.trim()} (${underWay(row) ? "expected " : ""}${ends})` : row.organization.trim());
+      return [row.title.trim(), row.fieldOfStudy?.trim().replace(/^(?:[BM]\.?\s?[AS]\.?|Ph\.?\s?D\.?|MBA|M\.?Eng\.?|B\.?Eng\.?)\s+(?=\w)/i, ""), school, withGpa && row.gpa?.trim() ? `GPA ${row.gpa.trim()}` : ""].filter(Boolean).join(", ");
+    };
+    let value = line(top, true);
+    if (!value) return;
+    if (underWay(top)) {
+      const done = latestRow(profile.education.filter((row) => row !== top && !underWay(row) && line(row, false)));
+      if (done) value += `; ${line(done, false)}`;
+    }
+    return { value };
+  }
   // The scale a question states ("out of 4.0", "on a 10-point scale",
   // "percentage"), when it states one.
   const statedScale = (text: string) =>
