@@ -34,6 +34,13 @@ import { liveReview, repairQueuedAt, section, type Repair } from "../src/shared/
 import { laneGroup } from "../src/shared/lane-groups";
 import { packageRoot } from "../src/server/paths";
 
+// Output read only in part (`lane status | head`): the reader closing the
+// pipe ends the command quietly; it crashed with an unhandled EPIPE.
+for (const stream of [process.stdout, process.stderr])
+  stream.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code === "EPIPE") process.exit(0);
+    throw error;
+  });
 const base = process.env.LANE_URL || "http://127.0.0.1:4318";
 const [command = "help", ...args] = process.argv.slice(2);
 const json = args.includes("--json");

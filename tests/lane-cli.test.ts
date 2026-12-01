@@ -427,3 +427,17 @@ test("a command waits for a backend that is still starting", async () => {
     server.close();
   }
 });
+
+// `lane status | head` crashed with an unhandled EPIPE once head had read
+// its lines. A reader that stops early ends the command quietly.
+test("a command whose reader stops early ends quietly", async () => {
+  const { spawn } = await import("node:child_process");
+  const child = spawn(process.execPath, ["--import", "tsx", "scripts/lane.ts", "help"], { stdio: ["ignore", "pipe", "pipe"] });
+  // Closed before anything is written: the first write meets a closed pipe.
+  child.stdout.destroy();
+  let stderr = "";
+  child.stderr.on("data", (chunk) => (stderr += chunk));
+  const [code] = await once(child, "exit");
+  assert.doesNotMatch(stderr, /EPIPE|Unhandled/, stderr);
+  assert.equal(code, 0, stderr);
+});
