@@ -23549,6 +23549,25 @@ test("an Ashby question's description is read as its hint, and a sentence limit 
   } finally { await fixture.close(); }
 });
 
+test("an Ashby yes/no question titled with one word is read with the question in its description", async () => {
+  const page = await context.newPage();
+  await page.goto(`${origin}/toggle-choices`);
+  await page.locator("form").evaluate((form) => {
+    form.remove();
+    const entry = (id: string, title: string, description: string) => `<div class="_fieldEntry_1e3gg_28 ashby-application-form-field-entry" data-field-path="${id}"><label class="_heading_f7cvd_52 _required_f7cvd_91 _label_1e3gg_42 ashby-application-form-question-title" for="${id}">${title}</label><div class="_description_1e3gg_48 ashby-application-form-question-description"><p><em>${description}</em></p></div><div class="_container_1svni_28 _yesno_1e3gg_148  ashby-application-form-input-yesno"><button class="_container_pjyt6_1 _option_1svni_32  ashby-application-form-input-yesno-option" aria-pressed="false" data-option="yes">Yes</button><button class="_container_pjyt6_1 _option_1svni_32  ashby-application-form-input-yesno-option" aria-pressed="false" data-option="no">No</button><input type="checkbox" class="_input_1svni_78" tabindex="-1" name="${id}"></div></div>`;
+    const host = document.createElement("div");
+    document.body.append(host);
+    host.innerHTML = entry("authorization", "Authorization", "Are you legally authorized to work in the United States? Note: If hired, a Form I-9 must be completed.") +
+      entry("onsite", "Onsite", "This role is in the office.") + entry("car", "Do you have a car?", "Is it yours?");
+  });
+  const tabId = await panel.evaluate(async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)!.id!, page.url());
+  await worker.evaluate(async (tabId) => chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] }), tabId);
+  const bound = await content(page, { type: "BIND", applicationId: crypto.randomUUID(), operation: 1, locks: [] });
+  expect(bound.data.fields.map((field: { label: string }) => field.label), "the description's question is part of the label").toEqual([
+    "Authorization: Are you legally authorized to work in the United States?", "Onsite", "Do you have a car?"]);
+  await page.close();
+});
+
 test("question drafting includes embedded frames and fills a reviewed batch across frames", async () => {
   const fixture = await answerPage();
   try {

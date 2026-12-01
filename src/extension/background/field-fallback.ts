@@ -2,7 +2,7 @@
 // Split out of background.ts as it was; see background.ts for how it starts.
 import { type Application, type Field, type Profile, type FieldFallbackProblem, activeStatuses, type GenerationJob, normalize, type Proposal, type Observation, hasLegalDetails } from "../../shared/model";
 import { proposals, untickedNo, listAnswered, draftOnlySite, DRAFT_ONLY_NOTE } from "../../shared/matching";
-import { structuredFallbackField, leftReason, legalQuestion } from "../../shared/questions";
+import { structuredFallbackField, leftReason, legalQuestion, withoutAnswered } from "../../shared/questions";
 import { releaseTrustedInput } from "../trusted-input";
 import { bg } from "./state";
 import { alive, answerFills, api, fieldFallbackFills, fieldFallbackRequests, frameCall, optionReads, persist, withPageTimers } from "./core";
@@ -574,7 +574,7 @@ export async function assist(app: Application, tabId: number) {
         if (!field || !answer) continue;
         filled++;
         noteAiFilled(app, field.label, answer.value, answer.caution);
-        app.missing = app.missing.filter((item) => item !== `Required: ${field.label}` && !item.startsWith(`Required: ${field.label}:`) && item !== `Optional unanswered: ${field.label}`);
+        app.missing = withoutAnswered(app.missing, field, answer.value);
       }
     }
     if (mode === "auto") {

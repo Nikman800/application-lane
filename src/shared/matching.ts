@@ -1699,7 +1699,14 @@ function experienceAndDemographicsAnswer({ field, profile, label, saved, asked }
     // and Southeast Asian, as in a list below.
     const plainAsian = demographic === "ethnicity" && / Asian$/.test(answer) && stated === "East Asian" &&
       /\basian\b/i.test(groupName(label)) && !/\b(east|south|southeast|central|west)\b/i.test(groupName(label));
-    return { value: stated === answer || plainAsian ? "Yes" : "No" };
+    // "Asian (including South Asian, Southeast Asian, East Asian…)": the whole
+    // Asian group, not the first subgroup its note names. A note that names
+    // subgroups covers the saved one only when it lists it.
+    const [group, included] = label.split(/\bincluding\b/, 2);
+    const asianNote = demographic === "ethnicity" && / Asian$/.test(answer) && included !== undefined && /^\W*asian\W*$/i.test(group) &&
+      (!/\b(east|south|southeast) asian\b/i.test(included) || new RegExp(`\\b${answer}\\b`, "i").test(included));
+    const asian = demographic === "ethnicity" && included !== undefined && /^\W*asian\W*$/i.test(group) ? asianNote : stated === answer || plainAsian;
+    return { value: asian ? "Yes" : "No" };
   }
   // A race list whose options load only when it opens (Greenhouse's
   // "Please identify your race", a report): the answer and the

@@ -235,3 +235,13 @@ export function rowCurrentBox(field: Pick<Field, "label" | "kind">): boolean {
   const label = field.label.trim().toLowerCase().replace(/[^a-z_\- ]+/g, " ").replace(/\s+/g, " ").trim();
   return /^(i )?(currently work(ing)? (here|in this role)|am currently working (here|in this role)|currently (studying|enrolled)( here)?|still (a )?student)$|^_systemfield_(education|work)_history-iscurrent$/.test(label);
 }
+
+// What is left of a list of unanswered questions once a field is filled. A
+// ticked box answers its whole checkbox question, which is listed by the
+// question ("What is your highest level of education?", JazzHR), not by the
+// box's own label.
+export function withoutAnswered(missing: string[], field: Pick<Field, "label" | "kind" | "question">, value: string): string[] {
+  const names = [field.label, ...(field.kind === "checkbox" && field.question && value !== "No" ? [field.question] : [])];
+  return missing.filter((item) => !names.some((name) =>
+    item === `Required: ${name}` || item.startsWith(`Required: ${name}:`) || item === `Optional unanswered: ${name}`));
+}

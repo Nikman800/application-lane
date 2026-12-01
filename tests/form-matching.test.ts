@@ -11,6 +11,7 @@ import { deterministicAnswer, historyRowMap, nameVariants, postingGuess, proposa
 import { configPassTimeout, transitionTiming } from "../src/shared/timing";
 import { degreeAliases } from "../src/shared/education";
 import { localDate } from "../src/shared/dates";
+import { withoutAnswered } from "../src/shared/questions";
 import { profileFactQuestion } from "../src/shared/profile-facts";
 
 test("authorization never invents documentary proof or temporary immigration status", () => {
@@ -2538,11 +2539,11 @@ test("a range with its unit, the relocating Yes, and a legal name asked as a que
 test("a skill's years take a list's 'less than' choice only when all work is under it", () => {
   // Eighteen months of work, up to now.
   const start = new Date();
-  start.setUTCDate(1);
-  start.setUTCMonth(start.getUTCMonth() - 17);
+  start.setDate(1);
+  start.setMonth(start.getMonth() - 17);
   const worked = profileSchema.parse({
     ...profile,
-    work: [{ organization: "Example Labs", title: "Engineer", location: "Lansing, MI", startDate: start.toISOString().slice(0, 10), endDate: "", details: "" }],
+    work: [{ organization: "Example Labs", title: "Engineer", location: "Lansing, MI", startDate: start.toLocaleDateString("en-CA"), endDate: "", details: "" }],
   });
   const hpc = field("How many years of experience do you have designing HPC, AI, or large-scale compute infrastructure?", {
     kind: "select", options: ["Less than 2 years", "2-5 years", "5-8 years", "8-12 years", "12+ years"],
@@ -2555,9 +2556,9 @@ test("a skill's years take a list's 'less than' choice only when all work is und
   assert.deepEqual(proposals([cpp], worked), []);
   // Two years exactly is not under two.
   const two = new Date();
-  two.setUTCDate(1);
-  two.setUTCMonth(two.getUTCMonth() - 23);
-  const longer = profileSchema.parse({ ...worked, work: [{ ...worked.work[0], startDate: two.toISOString().slice(0, 10) }] });
+  two.setDate(1);
+  two.setMonth(two.getMonth() - 23);
+  const longer = profileSchema.parse({ ...worked, work: [{ ...worked.work[0], startDate: two.toLocaleDateString("en-CA") }] });
   assert.deepEqual(proposals([hpc], longer), []);
   const fresh = profileSchema.parse({
     ...profile,
@@ -3471,6 +3472,29 @@ test("a race asked as one checkbox per group under its question ticks the profil
   assert.deepEqual(ticked("South Asian"), [boxes[1]!.id]);
   assert.deepEqual(ticked("White"), [boxes[4]!.id]);
   assert.deepEqual(ticked(""), []);
+});
+
+test("a race box whose parenthetical lists its subgroups is the whole group's, not the first subgroup's", () => {
+  // JazzHR: each group's box carries a note of who it includes.
+  const question = "Race/Ethnicity (please mark all that apply)";
+  const boxes = ["Asian (including South Asian, Southeast Asian, East Asian, Central Asian, West Asian and all other Asian)", "Hispanic or Latinx (including Mexican/Mexican-American, Chicanx, All other Hispanic or Latinx)", "Middle Eastern or North African", "White, Origins in Europe or otherwise identifies with this category", "I prefer not to self-identify"]
+    .map((label, index) => field(label, { id: `race-${index}`, kind: "checkbox", required: false, options: ["Yes", "No"], question }));
+  const ticked = (ethnicity: string) =>
+    proposals(boxes, profileSchema.parse({ ...profile, ethnicity })).filter((proposal) => proposal.value === "Yes").map((proposal) => proposal.fieldId);
+  assert.deepEqual(ticked("South Asian"), [boxes[0]!.id], "the Asian box is ticked for a South Asian answer");
+  assert.deepEqual(ticked("East Asian"), [boxes[0]!.id]);
+  assert.deepEqual(ticked("White"), [boxes[3]!.id]);
+  // A note that lists subgroups without the saved one does not claim it.
+  const east = [field("Asian (including East Asian, Southeast Asian)", { id: "asian", kind: "checkbox", required: false, options: ["Yes", "No"], question })];
+  assert.deepEqual(proposals(east, profileSchema.parse({ ...profile, ethnicity: "South Asian" })).filter((proposal) => proposal.value === "Yes"), []);
+});
+
+test("a ticked box takes its whole checkbox question off the unanswered list", () => {
+  const box = field("Bachelor's Degree", { kind: "checkbox", options: ["Yes", "No"], question: "What is your highest level of educational attainment?" });
+  assert.deepEqual(withoutAnswered(["Optional unanswered: What is your highest level of educational attainment?", "Required: City"], box, "Yes"), ["Required: City"], "the question is no longer listed");
+  // A box left unticked answers nothing else.
+  assert.equal(withoutAnswered([`Optional unanswered: ${box.question}`], box, "No").length, 1);
+  assert.deepEqual(withoutAnswered(["Required: City: it was cleared", "Required: State"], field("City"), "Springfield"), ["Required: State"]);
 });
 
 test("a question whether the employer must file an H-1B or enter the applicant in the H-1B lottery is the sponsorship question", () => {

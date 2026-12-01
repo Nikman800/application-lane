@@ -115,6 +115,18 @@ function toggleQuestion(element: Element): Element | null {
   return null;
 }
 
+// A yes/no question titled with a word or two ("Authorization") asks its
+// question in the description under the title (Ashby's "Are you legally
+// authorized to work in the United States? Note: …"): the label is both, up
+// to the question mark.
+function toggleTitle(label: Element | null): string {
+  const title = labelText(label);
+  if (!label || !title || title.includes("?") || title.split(/\s+/).length > 3) return title;
+  const description = label.parentElement?.querySelector(":scope > .ashby-application-form-question-description");
+  const asked = (description?.textContent || "").replace(/\s+/g, " ").trim().match(/^[^?]*\?/)?.[0];
+  return asked ? `${title}: ${asked}` : title;
+}
+
 // The question a group of same-named radios or checkboxes answers when the
 // page marks it up as plain text above them (Paylocity's screener questions:
 // a paragraph, then one row per option). It is whatever precedes the first
@@ -280,7 +292,7 @@ export function fieldLabel(element: Control): string {
   const gauge = proficiencyGauge(element);
   if (gauge) return gauge.skill;
   if (isToggleChoice(element))
-    return cleanLabel(labelText(toggleQuestion(element)) || element.parentElement!.getAttribute("aria-label") || "") || "Unlabelled field";
+    return cleanLabel(toggleTitle(toggleQuestion(element)) || element.parentElement!.getAttribute("aria-label") || "") || "Unlabelled field";
   if (
     (element instanceof HTMLInputElement && element.type === "radio") ||
     element.getAttribute("role") === "radio"
