@@ -3627,3 +3627,14 @@ test("an are-you-a-US-citizen question offered as sentences picks the citizen se
   const options = ["I am a US Person (aka a lawful permanent resident, green card holder).", "I am a US Citizen.", "I am not a US Citizen or US Person."];
   assert.equal(proposals([field(ask, { kind: "radio", options })], who as typeof profile)[0]?.value, "I am a US Citizen.", "citizen sentence");
 });
+
+test("a bare Work Authorization list of statuses offers the citizen's option for a saved US citizen", () => {
+  const who = { ...profile, citizenships: ["US"], workAuthorization: [{ country: "US", status: "citizen", needsSponsorship: false }] } as typeof profile;
+  const proposal = proposals([field("Work Authorization", { kind: "select", options: ["US Citizen", "H1-B"] })], who)[0];
+  assert.equal(proposal?.value, "US Citizen", "Work Authorization list");
+  // A visa holder's status is not the citizen's, and is left alone.
+  const visa = { ...profile, citizenships: ["IN"], workAuthorization: [{ country: "US", status: "authorized", needsSponsorship: true }] } as typeof profile;
+  assert.equal(proposals([field("Work Authorization", { kind: "select", options: ["US Citizen", "H1-B"] })], visa)[0]?.value, undefined, "visa holder");
+  // Authorized Yes or No is another question.
+  assert.notEqual(proposals([field("Work Authorization", { kind: "radio", options: ["Yes", "No"] })], who)[0]?.value, "US Citizen", "Yes/No");
+});

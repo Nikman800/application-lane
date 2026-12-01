@@ -189,9 +189,13 @@ export function questionTopic(question: string): Topic | undefined {
   return of(asked) ?? (/\b(this|these|that|those|the above|the following|such)\b/.test(normalize(asked)) ? of(question) : undefined);
 }
 
-function standingTopic(field: Pick<Field, "label">, profile: Profile): Topic | undefined {
+function standingTopic(field: Pick<Field, "label"> & { options?: string[] }, profile: Profile): Topic | undefined {
   const topic = questionTopic(field.label);
   const label = normalize(askedPart(field.label));
+  // A bare "Work Authorization" list of statuses ("US Citizen", "H1-B"):
+  // the citizen's status is one of them (Workable).
+  if (!topic && /^(current )?(work|employment) (authori[sz]ation|eligibility)( status)?$/.test(label) &&
+      (field.options || []).some((option) => /\b(u s|us|united states) citizen\b/.test(normalize(option)) && !/\bnot\b/.test(normalize(option)))) return "citizen";
   return topic ?? (profile.salary?.min !== undefined && hourlyPay.test(label) && payQuestion.test(label) ? "salary" : undefined);
 }
 
