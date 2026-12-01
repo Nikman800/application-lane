@@ -214,7 +214,7 @@ export function deterministicAnswer(
     const row = /education/.test(section) ? educationRowFor(profile, section, field.index) : profile.work[field.index || 0];
     if (!row) return;
     if (
-      /^(company|employer|organization|school|university|institution)( name| dropdown)?$|^name of (the |your )?(company|employer|organization|school|university|college|institution)$|^graduate (school|university)$|^name school$/.test(
+      /^(company|employer|organization|school|university|institution)( name| dropdown)?$|^company (organization|name organization)$|^name of (the |your )?(company|employer|organization|school|university|college|institution)$|^graduate (school|university)$|^name school$/.test(
         label,
       ) || (/education/.test(section) && schoolNameQuestion(field.label))
     )
@@ -2115,7 +2115,20 @@ export function historyRowMap(fields: Field[], profile: Profile) {
     if (pageRows.size > rows.length) for (const pageFields of pageRows.values())
       for (const value of new Set(pageFields.filter((field) => field.siteValue && field.value && nameKey.test(normalize(field.label))).map((field) => normalize(field.value))))
         siteNames.set(value, (siteNames.get(value) || 0) + 1);
+    // The site's own guess of a job title, as strictly: a parsed resume's
+    // project is read as a job with a junk title ("Tech") and a junk or empty
+    // company, but a real job it read keeps its title (UKG: the third job's
+    // company was "OAuth"). Equal, or one holding the other at 8+ letters.
+    const titleSaid = (value: string, wanted: string) =>
+      Boolean(value && wanted) &&
+      (value === wanted || (Math.min(value.length, wanted.length) >= 8 && (value.includes(wanted) || wanted.includes(value))));
+    const siteTitles = new Map<string, number>();
+    if (collection === "work" && pageRows.size > rows.length) for (const pageFields of pageRows.values())
+      for (const value of new Set(pageFields.filter((field) => field.siteValue && field.value && detailKey.test(normalize(field.label))).map((field) => normalize(field.value))))
+        siteTitles.set(value, (siteTitles.get(value) || 0) + 1);
     for (const [page, pageFields] of pageRows) {
+      const guessedTitles = [...siteTitles].filter(([, count]) => count === 1).map(([value]) => value)
+        .filter((value) => pageFields.some((field) => field.siteValue && detailKey.test(normalize(field.label)) && normalize(field.value) === value));
       // A site's guesses from a parsed resume are no evidence of which
       // profile row a page row holds; only the applicant's entries are.
       const said = (pattern: RegExp, shared: Set<string>) =>
@@ -2136,7 +2149,9 @@ export function historyRowMap(fields: Field[], profile: Profile) {
             matches(value, normalize(row.fieldOfStudy || row.title)),
           )
             ? 1
-            : 0);
+            : 0) +
+          (!details.length && !guessed.includes(organization) && collection === "work" && guessedTitles.some((value) => titleSaid(value, normalize(row.title))) &&
+            rows.filter((other) => titleSaid(normalize(row.title), normalize(other.title))).length === 1 ? 1 : 0);
         if (score) pairs.push({ page, row: index, score });
       });
     }
@@ -2151,7 +2166,12 @@ export function historyRowMap(fields: Field[], profile: Profile) {
       }
     const freeRows = rows.map((_, index) => index).filter((index) => !usedRows.has(index));
     for (const page of [...pageRows.keys()].sort((a, b) => a - b))
-      if (!usedPages.has(page) && freeRows.length)
+      // Where the site added rows, one it filled that no saved job matches is
+      // a resume entry it read as a job (a project): no saved job's by its
+      // place in the list.
+      if (collection === "work" && pageRows.size > rows.length && !usedPages.has(page) &&
+          pageRows.get(page)!.some((field) => field.siteValue && field.value)) continue;
+      else if (!usedPages.has(page) && freeRows.length)
         map.set(`${collection}:${page}`, freeRows.shift()!);
   }
   return map;

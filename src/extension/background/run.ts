@@ -706,6 +706,8 @@ export async function run(app: Application, operation: number) {
   app.unchecked = job.narrative?.unchecked;
   const generationWarnings = job.narrative?.warnings || [];
   const issues = [...generationWarnings, ...inaccessible, ...writeFailures];
+  // Fields of rows reported as the site's misreading: not listed again below.
+  const readAsJob = new Set<string>();
   if (!resumeFirst) {
     // Rows the site added from the resume that match no profile school.
     const allFields = frames.flatMap((frame) => frame.observation.fields);
@@ -765,12 +767,21 @@ export async function run(app: Application, operation: number) {
         const frame = frames.find((candidate) =>
           candidate.observation.fields.some((field) => rowFields.includes(field)),
         );
+        // UKG Pro: the applicant decides (the row may be a real job the
+        // profile lacks); the row is only named.
+        const ukg = /(^|\.)ultipro\.com(\/|$)/i.test((app.url || "").replace(/^https?:\/\//i, ""));
         const removed =
-          siteMade && frame
+          siteMade && frame && !ukg
             ? await frameCall(app, frame.frameId, { type: "REMOVE_ROW", section, index: page })
                 .then((result: { removed?: boolean }) => Boolean(result?.removed))
                 .catch(() => false)
             : false;
+        if (ukg) {
+          const title = rowFields.find((field) => /title|position/i.test(field.label) && field.value);
+          for (const field of rowFields) readAsJob.add(field.id);
+          issues.push(`UltiPro read a resume entry as a job${title ? `: "${title.value.slice(0, 60)}"` : school ? `: "${school.value.slice(0, 60)}"` : ""}. Remove the row if it is not a job.`);
+          continue;
+        }
         issues.push(
           removed
             ? `${described} was added by the site from your resume and is not in your profile, so it was removed.`
@@ -1095,6 +1106,7 @@ export async function run(app: Application, operation: number) {
       for (const field of frame.observation.fields)
         if (
           field.siteValue &&
+          !readAsJob.has(field.id) &&
           /education|experience|employment|work/.test(normalize(field.section || "")) &&
           // A question grouped under its own wording is not a parsed row,
           // though it asks about employment (Workday's "Are you subject to

@@ -25755,6 +25755,54 @@ test("UKG Pro's To month and year the site parsed for a job still held are empti
   await expect(page.locator('input[aria-label="From year"]')).toHaveValue("2026");
 });
 
+// UKG Pro: the site read the uploaded resume into job rows, projects among
+// them (a junk title, a junk or empty company). Rows were paired with the
+// saved jobs by their place: a project took the second job's location, and
+// the real second job (its title right, its company a tech stack) was left
+// with the junk company.
+test("UKG Pro job rows the site filled from the resume are paired with saved jobs by content, and a row no job matches is only named", async () => {
+  test.setTimeout(120000);
+  const work = [
+    { organization: "Acme", title: "Software Engineer Intern", location: "Phoenix, AZ", details: "Built services.", startDate: "2025-05", endDate: "2025-08" },
+    { organization: "Contoso", title: "Data Analyst", location: "Boston, MA", details: "Analysed data.", startDate: "2023-06", endDate: "2023-09" },
+  ];
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, firstName: "Alex", lastName: "Rivera", work } });
+  const months = '<option value="">Choose...</option>' + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map((m, i) => `<option value="${i + 1}">${m}</option>`).join("");
+  const part = (kind: string, n: number, month: number, year: string) => `<div class="col-md-12"><div class="form-group" role="group" aria-labelledby="NewWorkExperience_${kind}Label${n}"><label class="control-label" id="NewWorkExperience_${kind}Label${n}">${kind}</label>
+      <div class="form-inline"><div class="form-group"><label>Month</label><br><select class="form-control" aria-label="${kind} month">${months.replace(`value="${month}"`, `value="${month}" selected`)}</select></div>
+      <div class="form-group"><label>Year (YYYY)</label><br><input class="form-control" placeholder="YYYY" maxlength="4" type="text" size="4" aria-label="${kind} year" value="${year}"></div></div></div></div>`;
+  const job = (n: number, title: string, company: string) => `<div role="form" class="row" data-automation="panel-list-item" aria-label="Work Experience ${n + 1}"><div class="col-sm-24"><div class="row"><div class="col-xs-18 col-sm-20 col-md-22"><div data-automation="work-experience-item">
+        <div class="row"><div class="col-md-12"><div class="form-group"><label class="control-label required focus-on-edit" id="lblNewWorkExperience_JobTitle${n}">Job Title</label><input type="text" class="form-control" required data-automation="job-title-textbox" id="NewWorkExperience_JobTitle${n}" aria-labelledby="lblNewWorkExperience_JobTitle${n}" value="${title}"></div></div></div>
+        <div class="row"><div class="col-md-12"><div class="form-group"><label class="control-label required" id="lblNewWorkExperience_Organization${n}">Company / Organization</label><input type="text" class="form-control" required data-automation="company-textbox" id="NewWorkExperience_Organization${n}" aria-labelledby="lblNewWorkExperience_Organization${n}" value="${company}"></div></div>
+          <div class="col-md-12"><div class="form-group"><label class="control-label" id="NewWorkExperience_Location${n}">Location</label><input maxlength="20" type="text" class="form-control" data-automation="location-textbox" aria-labelledby="NewWorkExperience_Location${n}"></div></div></div>
+        <div class="row">${part("From", n, 1, "2026")}${part("To", n, 12, "2026")}</div>
+      </div></div></div></div></div>`;
+  await context.route(`${ukgOrigin}/acme/JobBoard/job/OpportunityApply**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><title>Data Analyst Intern | Apply</title><main><h1>Data Analyst Intern</h1>
+      <div class="form-group"><label for="FirstName" class="control-label">First Name</label><input class="form-control" id="FirstName" type="text" autocomplete="given-name"></div>
+      <div class="panel panel-transparent" role="region" aria-label="Work Experience"><div class="panel-heading"><div class="panel-title"><h2 class="collapsible-panel-title">Work Experience</h2></div></div><div class="panel-collapse collapse in"><div class="panel-body">
+      ${job(0, "Software Engineer Intern", "Acme")}${job(1, "Rivera Planner", "")}${job(2, "Data Analyst", "Python, SQL, React")}
+      </div></div></div></main>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${ukgOrigin}/acme/JobBoard/job/OpportunityApply?opportunityId=1`);
+  await enqueue([page]);
+  const row = (n: number) => page.locator(`[aria-label="Work Experience ${n}"][role="form"]`);
+  await expect(page.locator("#FirstName")).toHaveValue("Alex", { timeout: 45_000 });
+  await expect.poll(async () => (await state()).applications[0]?.status, { timeout: 45_000 }).toMatch(/^(awaiting-user|ready)$/);
+  await expect(row(1).locator('[data-automation="location-textbox"]'), "the first job's location was not written").toHaveValue("Phoenix, AZ");
+  await expect(row(3).locator('[data-automation="location-textbox"]'), "the second job's location did not reach its row").toHaveValue("Boston, MA");
+  await expect(row(3).locator('[data-automation="company-textbox"]'), "the site's junk company was left in the second job's row").toHaveValue("Contoso");
+  await expect(row(2).locator('[data-automation="location-textbox"]'), "a resume project row took a saved job's location").toHaveValue("");
+  await expect(row(2).locator('[data-automation="company-textbox"]')).toHaveValue("");
+  await expect(row(2).locator('[data-automation="job-title-textbox"]')).toHaveValue("Rivera Planner");
+  await expect(page.locator('[aria-label^="Work Experience"][role="form"]')).toHaveCount(3);
+  expect((await state()).applications[0].missing.join(" "), "the unmatched row was not reported").toMatch(/UltiPro read a resume entry as a job: "Rivera Planner"\. Remove the row if it is not a job\./);
+});
+
 test("UKG Pro questions scrolled up inside the page's scroller stay in the scanned fields", async () => {
   test.setTimeout(120000);
   const asked = [
