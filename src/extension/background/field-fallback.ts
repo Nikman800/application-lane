@@ -5,7 +5,7 @@ import { proposals, untickedNo, listAnswered, draftOnlySite, DRAFT_ONLY_NOTE } f
 import { structuredFallbackField, leftReason, legalQuestion, withoutAnswered } from "../../shared/questions";
 import { releaseTrustedInput } from "../trusted-input";
 import { bg } from "./state";
-import { alive, answerFills, api, fieldFallbackFills, fieldFallbackRequests, frameCall, optionReads, persist, withPageTimers } from "./core";
+import { alive, answerFills, api, applyFrame, fieldFallbackFills, fieldFallbackRequests, frameCall, optionReads, persist, withPageTimers } from "./core";
 import { applicationForTab, draftOnlyTab, inspectTab } from "./tabs";
 import { applicationRoleTitle, forApplication, touch } from "./queue";
 import { broadcast } from "./badges";
@@ -501,6 +501,34 @@ export function noteAiFilled(app: Application, label: string, value: string, cau
 // from the applicant's saved facts. "auto" fills what is suggested and lists
 // it for checking; "review" leaves the drafts in the panel for approval,
 // with the written answers drafted beside them.
+// Fields the rules can answer are never the model's: a field the site revealed
+// after the fill's last pass (a consent box that shows a radio question) is
+// answered here by the profile rules, through the normal write path, before
+// anything is sent to the model. Empty, unprotected fields only; locks are
+// bound to the page as in any fill.
+async function ruleAnswers(app: Application, tabId: number, profile: Profile) {
+  let written = 0;
+  const operation = app.operation;
+  const captured = await inspectTab(tabId);
+  for (const frame of captured.frames) {
+    if (!alive(app, operation)) break;
+    const fields = new Map(frame.observation.fields.map((field) => [field.id, field]));
+    const plan = proposals(frame.observation.fields, profile).filter((proposal) => {
+      const field = fields.get(proposal.fieldId);
+      return field && !field.value && !field.protected;
+    });
+    if (!plan.length) continue;
+    await frameCall(app, frame.frameId, { type: "BIND", documentId: frame.observation.documentId, locks: bg.locks[app.id] || [], replaceSiteValues: false });
+    await frameCall(app, frame.frameId, { type: "RESUME", documentId: frame.observation.documentId });
+    const applied = await applyFrame(app, frame, plan, operation);
+    written += applied.results.filter((result: { ok: boolean }) => result.ok).length;
+  }
+  if (written) {
+    app.filled += written;
+    await broadcast(app, "PAUSE");
+  }
+  return written;
+}
 export const assisting = new Set<string>();
 export async function assist(app: Application, tabId: number) {
   if (assisting.has(app.id)) return;
@@ -521,6 +549,16 @@ export async function assist(app: Application, tabId: number) {
   const idle = () => !app.explicitFill && !activeStatuses.includes(app.status) && app.tabId === tabId;
   const profileRevision: number | undefined = (await api("/v1/profile").catch(() => undefined))?.revision;
   try {
+    // Once, and once more if those writes revealed further fields. First a
+    // moment for the form to show what the last write revealed: a consent box
+    // ticked at the end of the fill shows its question a few seconds later.
+    // The profile as the fill uses it for this role (internship dates and the like).
+    const profile = forApplication(await api("/v1/profile"), app, applicationRoleTitle(app));
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    for (let pass = 0; pass < 2 && idle(); pass++) {
+      if (!(await ruleAnswers(app, tabId, profile).catch(() => 0))) break;
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
     for (let round = 0; round < (mode === "auto" ? 2 : 1) && idle(); round++) {
       const scanned = await unresolvedFields(app, tabId);
       if (!scanned.available) break;

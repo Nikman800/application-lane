@@ -8403,6 +8403,53 @@ test("a box list the AI step answered with one box is not listed as legal questi
   }
 });
 
+// An employer's form: ticking its consent box reveals a Yes/No question the
+// rules answer from the saved education. It appeared after the fill's last
+// pass, and the model step took it as a field the rules left, so the applicant
+// waited ~40 s for the model. The rules answer it, and the model is not asked.
+test("a Yes/No question revealed after the last fill pass is answered by the rules, not the model", async () => {
+  const question = "Are you a current university student? You must be enrolled in an academic program during the internship period.";
+  const asked: string[] = [];
+  const providerServer = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk);
+    asked.push(Buffer.concat(chunks).toString());
+    // Slow, then failing: a model answer can never be what ticks Yes.
+    await new Promise((resolve) => setTimeout(resolve, 60000));
+    res.writeHead(500);
+    res.end("{}");
+  });
+  providerServer.listen(0, "127.0.0.1");
+  await once(providerServer, "listening");
+  try {
+    appConfig.endpoint = `http://127.0.0.1:${(providerServer.address() as { port: number }).port}/v1`;
+    const year = new Date().getFullYear();
+    await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, acknowledgeTerms: true,
+      education: [{ organization: "Penn State", title: "Bachelor of Science", fieldOfStudy: "Computer Science", startDate: `${year - 2}-08`, endDate: `${year + 1}-05`, location: "State College, Pennsylvania", details: "" }] } });
+    await ui({ type: "SETTINGS", settings: { concurrency: 4, generationConcurrency: 2, modelFill: "auto", legalQuestions: "manual" } });
+    await panel.reload();
+    await context.route("https://jobs.lever.co/**", (route) => route.fulfill({ contentType: "text/html", body: `<!doctype html><html><head><title>Intern - Acme</title></head><body><form class="tds-form" onsubmit="return false">
+      <label>Email<input name="email" type="email"></label>
+      <label><input type="checkbox" id="confirm" name="confirm">I confirm that I have read the full job description for this position and the notice regarding the use of artificial intelligence in our application screening process.</label>
+      <div id="late"></div></form><script>
+      document.getElementById("confirm").addEventListener("change", () => setTimeout(() => {
+        document.getElementById("late").innerHTML = '<fieldset class="tds-form-input-choice"><legend>${question}</legend><label><input type="radio" name="student" value="Yes">Yes</label><label><input type="radio" name="student" value="No">No</label></fieldset>';
+      }, 2500));
+      </script></body></html>` }));
+    const page = await context.newPage();
+    await page.goto("https://jobs.lever.co/acme/00000000-0000-4000-8000-000000000099/apply");
+    await panel.bringToFront();
+    await enqueue([page]);
+    await expect(page.locator("#confirm")).toBeChecked({ timeout: 30000 });
+    await expect(page.locator('input[name="student"][value="Yes"]'), "the revealed question is answered Yes by the rules").toBeChecked({ timeout: 20000 });
+    await expect(page.locator('input[name="student"][value="No"]')).not.toBeChecked();
+    expect(asked.filter((body) => /current university student/.test(body)), "the model is not asked a question the rules answer").toEqual([]);
+  } finally {
+    providerServer.closeAllConnections?.();
+    providerServer.close();
+  }
+});
+
 // Jobvite's lists are Angular's ng-options: each option's value is
 // "string:AZ", and the list read as that value, not "Arizona", so a check
 // called State and Country not among their options.
@@ -16089,7 +16136,7 @@ test("answers a resume upload empties are answered again once the site settles",
           const input = document.getElementById(id); input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true }));
         }
         window.cleared++;
-      }, 1500));
+      }, 2500));
     </script>` }));
   const page = await context.newPage();
   await page.goto(`${origin}/parsed-upload`);
@@ -25695,6 +25742,58 @@ test("a UKG Pro State list the resume parse emptied is filled once the rewritten
   await expect.poll(async () => (await state()).applications[0]?.status, { timeout: 60_000 }).toMatch(/ready|awaiting-user/);
   await expect(page.locator("#Country option:checked")).toHaveText("United States");
   await expect(page.locator("#State option:checked"), "the State list the resume parse emptied was left on Choose...").toHaveText("Virginia");
+});
+
+// The live board draws City, State and Zip only once Country is set: State
+// was filled in the pass that set Country, after the form was read for the
+// resume, so the parse emptied it and no later round answered it again.
+test("a UKG Pro State the Country revealed, emptied by the resume parse, is filled again", async () => {
+  test.setTimeout(120000);
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, address: "100 E. Mill Way", addressLine2: "", city: "Blacksburg", state: "Virginia", postalCode: "24060", country: "United States" } });
+  let statesAsked = 0;
+  await context.route(`${ukgOrigin}/acme/JobBoard/job/States**`, async (route) => {
+    // The live site answered the first in half a second, and those after the
+    // resume parse in 1.2 to 1.8 seconds.
+    await new Promise((resolve) => setTimeout(resolve, statesAsked++ ? 1600 : 3000));
+    const id = new URL(route.request().url()).searchParams.get("countryId");
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify(id === "us-id" ? [{ Id: "va-id", Name: "Virginia" }, { Id: "az-id", Name: "Arizona" }] : id === "ca-id" ? [{ Id: "on-id", Name: "Ontario" }] : []) });
+  });
+  await context.route(`${ukgOrigin}/acme/JobBoard/job/OpportunityApply**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><title>Data Analyst Intern | Apply</title><main><h1>Data Analyst Intern</h1>
+      <div class="panel panel-transparent" role="region" aria-label="Contact Information"><div class="panel-heading"><div class="panel-title"><h2 class="collapsible-panel-title">Contact Information</h2></div></div>
+      <div class="panel-collapse collapse in"><div class="panel-body"><form novalidate autocomplete="on">
+        <div class="row"><div class="col-md-8"><div class="form-group"><label for="Country" class="control-label">Country</label>
+          <select class="form-control focus-visible" id="Country" name="Country" autocomplete="country-name"><option value="" selected>Choose...</option><option value="ca-id">Canada</option><option value="us-id">United States</option></select></div></div></div>
+        <div class="row"><div class="col-md-16"><div class="form-group"><label for="AddressLine1" class="control-label required">Address 1</label><input id="AddressLine1" type="text" class="form-control" autocomplete="address-line1" required></div></div></div>
+        <div class="row" id="AddressPane" hidden><div class="col-md-8"><div class="form-group"><label for="City" class="control-label required">City</label><input id="City" type="text" class="form-control" autocomplete="address-level2" required></div></div>
+          <div class="col-md-8"><div class="form-group"><label for="State" class="control-label required">State / Province</label><select class="form-control" id="State" required autocomplete="address-level1"><option value="" selected>Choose...</option></select></div></div>
+          <div class="col-md-8"><div class="form-group"><label for="PostalCode" class="control-label required">Zip / Postal Code</label><input type="text" id="PostalCode" class="form-control" autocomplete="postal-code" required></div></div></div>
+      </form></div></div></div>
+      <div class="form-group"><label for="resume">Upload Resume</label><input type="file" id="resume" name="file"></div></main><script>
+        const country = document.getElementById("Country");
+        const loadStates = async () => {
+          const state = document.getElementById("State");
+          state.innerHTML = '<option value="" selected>Choose...</option>';
+          const response = await fetch("/acme/JobBoard/job/States?countryId=" + country.value);
+          for (const item of await response.json()) state.insertAdjacentHTML("beforeend", '<option value="' + item.Id + '">' + item.Name + '</option>');
+        };
+        country.addEventListener("change", () => { document.getElementById("AddressPane").hidden = !country.value; loadStates(); });
+        // Parsing the uploaded resume redraws the address: Country is lost and
+        // the State list is drawn again for no country.
+        document.getElementById("resume").addEventListener("change", () => setTimeout(() => { country.value = ""; loadStates(); }, 1500));
+      </script>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${ukgOrigin}/acme/JobBoard/job/OpportunityApply?opportunityId=1`);
+  await panel.bringToFront();
+  await background(page);
+  await enqueue([page]);
+  await expect.poll(async () => (await state()).applications[0]?.status, { timeout: 60_000 }).toMatch(/ready|awaiting-user/);
+  await expect(page.locator("#Country option:checked")).toHaveText("United States");
+  await expect(page.locator("#State option:checked"), "the State the Country revealed was left on Choose... after the resume parse").toHaveText("Virginia");
 });
 
 test("ADP address step reads error-state labels ('City is required') by the input's validationmessage", async () => {

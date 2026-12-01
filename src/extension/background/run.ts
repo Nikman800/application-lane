@@ -991,15 +991,19 @@ export async function run(app: Application, operation: number) {
       // again in the next round rather than dropped.
       let pending = new Set<string>();
       for (let round = 0; round < 4; round++) {
+        // In the first round, every empty field too: a field the page held
+        // empty when the resume went up (UKG Pro's State, hidden until
+        // Country is set and filled in the same pass, after the snapshot)
+        // was in none of the lists above and was never answered again.
         const lost = [
-          ...(round ? [] : emptied(frame.observation.fields)),
+          ...(round ? [] : [...emptied(frame.observation.fields), ...frame.observation.fields.filter((f) => f.kind !== "file" && !f.value && !f.protected)]),
           ...frame.observation.fields.filter((f) => f.kind !== "file" && !f.value && !f.protected && (heldBefore.has(f.id) || tried.has(f.id) || pending.has(f.id))),
           ...frame.observation.fields.filter((f) => f.kind !== "file" && !f.value && !f.protected && !resume.fieldsBeforeResume?.has(f.id)),
         ];
         // A list with no choice but its placeholder yet is not answered now.
         const loading = (f: Field) => f.kind === "select" && !f.options.some((option) => option.trim() && !/^(choose|select)\b/i.test(option.trim()));
         const again = lost.length ? proposals(frame.observation.fields, profile).filter((proposal) => lost.some((field) => field.id === proposal.fieldId && !loading(field))) : [];
-        pending = new Set(lost.filter((f) => f.kind === "select" && (round === 0 || pending.has(f.id)) && !again.some((proposal) => proposal.fieldId === f.id)).map((f) => f.id));
+        pending = new Set(lost.filter((f) => f.kind === "select" && loading(f) && !again.some((proposal) => proposal.fieldId === f.id)).map((f) => f.id));
         if (!again.length && !pending.size) break;
         // Once each: a field that will not take its answer is not retried.
         tried = new Set(again.map((proposal) => proposal.fieldId).filter((id) => !tried.has(id)));
