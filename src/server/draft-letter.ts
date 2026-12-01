@@ -202,6 +202,9 @@ async function letterExample(tailorDir: string): Promise<string> {
 }
 
 // The letter, from the plan: a few drafts at once, and the best of them.
+// The whole of a long profile: its later projects are introduced from it too.
+const BACKGROUND_LIMIT = 60_000;
+
 async function writeLetter(
   config: Config,
   { plan, profile, request, context, notes, signal, timeoutMs }: {
@@ -366,7 +369,7 @@ export function provider(
       let drafting = draft;
       const letterWarnings: string[] = [];
       if (plan) {
-        const background = config.tailorDir ? await skillContext(config.tailorDir).then((c) => c.profile.slice(0, 12_000), () => "") : "";
+        const background = config.tailorDir ? await skillContext(config.tailorDir).then((c) => c.profile.slice(0, BACKGROUND_LIMIT), () => "") : "";
         if (background) drafting = { ...draft, background };
         const letter = await writeLetter(config, { plan, profile, request: drafting, context, notes, signal, timeoutMs: options.timeoutMs ?? defaultBudget(config) });
         if (letter.coverLetter) parsed.coverLetter = letter.coverLetter;

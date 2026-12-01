@@ -1224,6 +1224,20 @@ test("the letter writer reads the tailoring profile and the applicant's example 
   assert.doesNotMatch((result.warnings || []).join(" "), /mentions/);
 });
 
+test("the letter writer can introduce a project from late in a long profile, and is told to", async (t) => {
+  // A letter opened paragraphs on projects it never introduced: the facts cited
+  // gave the work, and the profile was cut before the lines saying what they are.
+  const tailoring = await mkdtemp(join(tmpdir(), "lane-letter-"));
+  t.after(() => rm(tailoring, { recursive: true, force: true }));
+  const filler = "- Interface kit: another line about the interfaces.\n".repeat(600);
+  await writeFile(join(tailoring, "profile.md"), `# Profile\n\n## Projects\n\n${filler}\n### Harbor\n\n- Harbor is a scheduling app built alone for a senior project.\n`);
+  const { config, bodies } = await letterServer(t, () => ({ coverLetter: varied.map((text) => ({ text, factIds: ["f1"] })) }));
+  await provider({ ...config, tailorDir: tailoring }, quiet)(request(), profile, signal());
+  const [system, user] = writes(bodies)[0].messages;
+  assert.match(JSON.parse(user.content).background, /Harbor is a scheduling app/, "the late project's introduction reaches the writer");
+  assert.match(system.content, /first names a project, product, module or team .* say in a few plain words what it is/, "the writer introduces each project");
+});
+
 test("a draft's penalty weighs unsupported claims, then sentences opening with I", async () => {
   const { letterPenalty, iOpened } = await import("../src/server/generation");
   assert.equal(iOpened(listy.join(" ")), 1);
