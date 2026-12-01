@@ -17386,6 +17386,46 @@ test("a posting drawn after it was tracked is read again from its tab when its f
   expect(app.postingUrl).toBe(job);
 });
 
+// Tesla's Apply opens its form in a new tab, drawn by its script after the
+// page loads. The form's tab stayed out of the application (out of its tab
+// group, nothing in Needs you) until Attach tab was chosen. It is the
+// application's fill tab as soon as its form shows; a "Similar jobs" posting
+// opened from the same page is left alone.
+test("a form its posting opens in a new tab becomes the application's fill tab", async () => {
+  const job = `${origin}/opened-posting/internship-data-engineer-290756`;
+  const tabOf = (page: Page) => panel.evaluate(async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)!.id!, page.url());
+  await context.route(`${origin}/opened-posting/**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: route.request().url().includes("/apply/")
+        ? `<!doctype html><title>Job Application</title><main id="main"></main>
+           <script>setTimeout(() => { document.getElementById("main").innerHTML = '<form onsubmit="return false"><label>Email<input name="email" type="email"></label><label>Phone<input name="phone"></label><button type="submit">Next</button></form>'; }, 2000);</script>`
+        : `<!doctype html><title>Internship, Data Engineer</title><main><h1>Internship, Data Engineer</h1><p>${"The data team builds pipelines that forecast battery storage dispatch. ".repeat(8)}</p>
+           <button id="apply" onclick="window.open('/opened-posting/apply/290756', '_blank', 'noopener')">Apply</button>
+           <a id="similar" href="/opened-posting/internship-hardware-engineer-287982" target="_blank">Similar job</a></main>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(job);
+  await panel.bringToFront();
+  await ui({ type: "TRACK_TAB", tabId: await tabOf(page) });
+  const app = (await state()).applications.find((a: { sourceUrl: string }) => a.sourceUrl === job)!;
+  const [similar] = await Promise.all([context.waitForEvent("page"), page.click("#similar")]);
+  await similar.waitForLoadState();
+  const [form] = await Promise.all([context.waitForEvent("page"), page.click("#apply")]);
+  await form.waitForLoadState();
+  const formTab = await tabOf(form);
+  await expect.poll(async () => (await state()).applications.find((a: { id: string }) => a.id === app.id)!.tabId, { timeout: 20000 }).toBe(formTab);
+  const adopted = (await state()).applications.find((a: { id: string }) => a.id === app.id)!;
+  expect(adopted.status).toBe("awaiting-user");
+  expect(adopted.note).toContain("opened in a new tab");
+  const similarTab = await tabOf(similar);
+  expect(adopted.tabs.some((tab: { tabId?: number }) => tab.tabId === similarTab)).toBe(false);
+  expect(adopted.tabs.some((tab: { tabId?: number }) => tab.tabId === formTab)).toBe(true);
+  await ui({ type: "FILL_STEP", id: app.id });
+  await expect(form.locator('[name="email"]')).toHaveValue(profile.email, { timeout: 45000 });
+});
+
 // Tesla's again: tracked from its form, its posting's link
 // pasted, the job page not open. The backend is refused the page, so the fit
 // had nothing to go on: the link is read in a tab out of view, then closed.

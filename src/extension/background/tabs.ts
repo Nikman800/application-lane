@@ -11,7 +11,7 @@ import { carryOnFailed, fillable, resume } from "./queue";
 import { invalidate } from "./run";
 import { clearFieldFallback } from "./field-fallback";
 import { startEvidence } from "./evidence";
-import { postingMismatch } from "../application-form";
+import { openedForApplication, postingMismatch } from "../application-form";
 
 export async function observations(
   app: Application,
@@ -272,6 +272,12 @@ export async function tabContext(tabId: number): Promise<TabContext> {
 // A link goes in this tab, never a new one, so the application keeps its
 // tab; a button is clicked, and a form it shows in place is filled after.
 export async function useApply(app: Application, tabId: number, operation: number): Promise<string | undefined> {
+  // Marked pressed before the press: a button that opens the form in a new
+  // tab may open it before the script returns (adoptOpenedTab).
+  const before = app.applyUsed;
+  const from = [...(before?.from || []), canonicalURL(app.url)];
+  app.applyUsed = { from, operation, tabId, at: Date.now() };
+  const unmark = () => { if (app.applyUsed?.from === from) app.applyUsed = before; };
   const [found] = await chrome.scripting.executeScript({
     target: { tabId, frameIds: [0] },
     func: () => {
@@ -289,10 +295,16 @@ export async function useApply(app: Application, tabId: number, operation: numbe
       chosen.element.click();
       return { label: chosen.label };
     },
+  }).catch((error) => {
+    unmark();
+    throw error;
   });
   const result = found?.result as { label: string; href?: string } | undefined;
-  if (!result || !alive(app, operation)) return undefined;
-  app.applyUsed = { from: [...(app.applyUsed?.from || []), canonicalURL(app.url)], operation, tabId, at: Date.now() };
+  if (!result) {
+    unmark();
+    return undefined;
+  }
+  if (!alive(app, operation)) return undefined;
   if (result.href) await chrome.tabs.update(tabId, { url: result.href });
   // A form shown in place is read again in a moment; a new page carries on
   // when it loads instead (chrome.tabs.onUpdated), which cancels this.
@@ -304,6 +316,65 @@ export async function useApply(app: Application, tabId: number, operation: numbe
   }, 2500);
   return result.label;
 }
+// A tab opened from one of an application's tabs: Tesla's Apply opens its
+// form in a new tab, which was left out of the application (out of its tab
+// group, with nothing in Needs you) until Attach tab was chosen. It joins the
+// application as soon as it opens. When Lane pressed that Apply, the same
+// request follows the form into it (background.ts, the posting's Apply led
+// here); otherwise it is read once it loads (settleOpenedTab).
+export async function adoptOpenedTab(sourceTabId: number, tabId: number, url?: string) {
+  const app = applicationForTab(sourceTabId);
+  if (!app || app.archivedAt || app.status === "cancelled" || app.workflowStage === "submitted" || applicationForTab(tabId)) return;
+  const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+  const address = url || tab?.pendingUrl || tab?.url || "";
+  if (!tab || !/^https?:/.test(address) || applicationForTab(tabId)) return;
+  // Another of the site's postings is another application.
+  if ([app.sourceUrl, app.postingUrl, app.url].some((known) => known && postingMismatch(address, known))) return;
+  const source = await chrome.tabs.get(sourceTabId).catch(() => undefined);
+  if (!openedForApplication(address, source?.url || app.url)) return;
+  const related = relatedTab({ ...tab, url: address }, 0);
+  related.state = "unscanned";
+  related.openedAt = Date.now();
+  app.tabs.push(related);
+  const pressed = app.applyUsed;
+  if (pressed && pressed.tabId === sourceTabId && app.tabId === sourceTabId && pressed.operation === app.operation &&
+      Date.now() - pressed.at < 60_000) {
+    // Lane's own press: the request goes on in the new tab, and the posting's
+    // tab is not read again for it (useApply's wait checks the fill tab).
+    related.openedAt = undefined;
+    pressed.tabId = tabId;
+    app.tabId = tabId;
+    app.url = canonicalURL(address);
+    app.note = "Apply opened the form in a new tab. Filling it…";
+  }
+  app.updatedAt = Date.now();
+  await persist();
+}
+
+// An opened tab, loaded: a form in it, while the application's fill tab
+// holds none (the posting it was opened from), becomes the fill tab, and the
+// application waits for Fill this step. A tab with no form, or one opened
+// beside a form already being filled (a privacy policy), stays only a
+// related tab. A form drawn by its script after the page loads (Tesla's) is
+// waited for, a little.
+export async function settleOpenedTab(app: Application, tabId: number) {
+  const related = app.tabs.find((tab) => tab.tabId === tabId && tab.openedAt);
+  if (!related) return;
+  related.openedAt = undefined;
+  let fields = 0;
+  for (let tries = 0; tries < 6 && !fields; tries++) {
+    if (tries) await new Promise((resolve) => setTimeout(resolve, 1500));
+    if (!app.tabs.some((tab) => tab.tabId === tabId) || app.tabId === tabId) return;
+    fields = (await tabContext(tabId).catch(() => undefined))?.fieldCount || 0;
+  }
+  if (!fields || app.status === "cancelled" || app.workflowStage === "submitted" || activeStatuses.includes(app.status)) return;
+  const current = app.tabId === undefined ? undefined : app.tabs.find((tab) => tab.tabId === app.tabId);
+  if (current && current.fieldCount > 0) return;
+  await attachTab(app, tabId);
+  app.note = `The form opened in a new tab: ${fields} fields detected. Choose Fill this step when ready.`;
+  await persist();
+}
+
 // The same page at another address: one origin and path, other parameters.
 export function sameFormPage(next: string, previous: string) {
   try {

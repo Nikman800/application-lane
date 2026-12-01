@@ -7,7 +7,7 @@ import { canonicalURL } from "../shared/matching";
 import { bg } from "./background/state";
 import { badgeSent, badgesSoon } from "./background/badges";
 import { alive, dirty, initial, persist, readingOptions } from "./background/core";
-import { applicationForTab, rememberVisit, sameFormPage, tabContext, updateRelatedTab } from "./background/tabs";
+import { adoptOpenedTab, applicationForTab, rememberVisit, sameFormPage, settleOpenedTab, tabContext, updateRelatedTab } from "./background/tabs";
 import { carryOnFailed, pump, resume, schedule, trackTab } from "./background/queue";
 import { sweepTrustedInput, uiMessage } from "./background/ui";
 import { attachRecorder, maxRecordedEvents, recordings, stopRecording } from "./background/evidence";
@@ -94,6 +94,13 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
   if (change.url && /^https:/.test(change.url) && change.url.length <= 3000) rememberVisit(tabId, change.url);
 });
 chrome.tabs.onRemoved.addListener((tabId) => rememberVisit(tabId));
+// A page of an application that opens another in a new tab (Tesla's Apply
+// opens its form so): the new tab joins the application (adoptOpenedTab).
+// This event names the tab it came from even when the page opened it with
+// "noopener", which leaves a tab no openerTabId.
+chrome.webNavigation.onCreatedNavigationTarget.addListener(({ sourceTabId, tabId, url }) => {
+  void initial.then(() => adoptOpenedTab(sourceTabId, tabId, url)).catch(() => { /* the tab may be gone: Attach tab is still offered */ });
+});
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id) return;
@@ -465,6 +472,8 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
       if (browserTab) updateRelatedTab(app, browserTab, undefined);
       if (app.tabId !== tabId) {
         await persist();
+        // A tab the application opened, loaded: a form in it is filled next.
+        if (change.status === "complete") await settleOpenedTab(app, tabId);
         return;
       }
       // The page a site shows after Submit is a new document with no page

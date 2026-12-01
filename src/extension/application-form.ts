@@ -72,3 +72,20 @@ export function applicationForm(page: Observation, { allowNamedUpload = false } 
       ? Boolean(page.applicationContainer || applicationPath || (allowNamedUpload && field.documentKind))
       : !/^(search|filter|keyword|job alert)(s| jobs)?$/i.test(field.label.trim())));
 }
+
+// Whether a page opened from an application's page is that application's:
+// an application address ("/apply", "/application"), or one naming the same
+// job number (Tesla's posting …/job/internship-…-290756 opens
+// …/job/apply/290756). Another posting a page links to ("Similar jobs") is
+// neither, and stays out.
+export function openedForApplication(opened: string, from: string): boolean {
+  try {
+    const [next, source] = [new URL(opened), new URL(from)];
+    if (/(^|[/_-])(apply|application|applications|candidate)([/_?.-]|$)/i.test(next.pathname + next.search)) return true;
+    const ids = (url: URL) => new Set((url.pathname + url.search).match(/\d{5,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi) || []);
+    const known = ids(source);
+    return [...ids(next)].some((id) => known.has(id));
+  } catch {
+    return false;
+  }
+}
