@@ -986,25 +986,34 @@ export async function run(app: Application, operation: number) {
       // parse, has no states until the rewritten Country has loaded them.
       let heldBefore = new Map<string, string>();
       let tried = new Set<string>();
+      // A list emptied with no answer to pick yet: UKG Pro's State list, whose
+      // states for the rewritten Country took 1.4 seconds to load, looked at
+      // again in the next round rather than dropped.
+      let pending = new Set<string>();
       for (let round = 0; round < 4; round++) {
         const lost = [
           ...(round ? [] : emptied(frame.observation.fields)),
-          ...frame.observation.fields.filter((f) => f.kind !== "file" && !f.value && !f.protected && (heldBefore.has(f.id) || tried.has(f.id))),
+          ...frame.observation.fields.filter((f) => f.kind !== "file" && !f.value && !f.protected && (heldBefore.has(f.id) || tried.has(f.id) || pending.has(f.id))),
           ...frame.observation.fields.filter((f) => f.kind !== "file" && !f.value && !f.protected && !resume.fieldsBeforeResume?.has(f.id)),
         ];
-        const again = lost.length ? proposals(frame.observation.fields, profile).filter((proposal) => lost.some((field) => field.id === proposal.fieldId)) : [];
-        if (!again.length) break;
+        // A list with no choice but its placeholder yet is not answered now.
+        const loading = (f: Field) => f.kind === "select" && !f.options.some((option) => option.trim() && !/^(choose|select)\b/i.test(option.trim()));
+        const again = lost.length ? proposals(frame.observation.fields, profile).filter((proposal) => lost.some((field) => field.id === proposal.fieldId && !loading(field))) : [];
+        pending = new Set(lost.filter((f) => f.kind === "select" && (round === 0 || pending.has(f.id)) && !again.some((proposal) => proposal.fieldId === f.id)).map((f) => f.id));
+        if (!again.length && !pending.size) break;
         // Once each: a field that will not take its answer is not retried.
         tried = new Set(again.map((proposal) => proposal.fieldId).filter((id) => !tried.has(id)));
         for (const field of frame.observation.fields) resume.fieldsBeforeResume?.add(field.id);
         heldBefore = new Map(frame.observation.fields.filter((f) => f.value).map((f) => [f.id, f.value]));
-        const applied = await applyFrame(app, frame, again, operation);
-        if (applied.navigationInterrupted) {
-          await reviewInterruptedWrite(app, applied.observation);
-          return;
+        if (again.length) {
+          const applied = await applyFrame(app, frame, again, operation);
+          if (applied.navigationInterrupted) {
+            await reviewInterruptedWrite(app, applied.observation);
+            return;
+          }
+          if (!alive(app, operation)) return;
+          frame.observation = applied.observation;
         }
-        if (!alive(app, operation)) return;
-        frame.observation = applied.observation;
         await new Promise((resolve) => setTimeout(resolve, 1500));
         if (!alive(app, operation)) return;
         const next: Observation | undefined = await frameCall(app, frame.frameId, { type: "INSPECT", documentId: frame.observation.documentId }).catch(() => undefined);

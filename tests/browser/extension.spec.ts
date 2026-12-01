@@ -25651,8 +25651,11 @@ test("a UKG Pro State list already showing the saved state is written again afte
 test("a UKG Pro State list the resume parse emptied is filled once the rewritten Country loads its states", async () => {
   test.setTimeout(120000);
   await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, address: "100 E. Mill Way", addressLine2: "", city: "Blacksburg", state: "Virginia", postalCode: "24060", country: "United States" } });
+  let statesAsked = 0;
   await context.route(`${ukgOrigin}/acme/JobBoard/job/States**`, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    // The live site answered the first in half a second, and those after the
+    // resume parse in 1.2 to 1.8 seconds.
+    await new Promise((resolve) => setTimeout(resolve, statesAsked++ ? 1600 : 400));
     const id = new URL(route.request().url()).searchParams.get("countryId");
     await route.fulfill({ contentType: "application/json", body: JSON.stringify(id === "us-id" ? [{ Id: "va-id", Name: "Virginia" }, { Id: "az-id", Name: "Arizona" }] : id === "ca-id" ? [{ Id: "on-id", Name: "Ontario" }] : []) });
   });
