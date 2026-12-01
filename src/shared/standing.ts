@@ -116,7 +116,9 @@ const topics: [Topic, RegExp][] = [
   // school one attends is another question, asked by name.
   // Also "Are you a current student enrolled in a college/university program
   // or have graduated within the past 12 months" (it was left to the AI step).
-  ["enrolled", /^(?!(what|which|where|name|please (include|list|enter|provide))\b).*\b(are you|must be|be|currently|actively)\b( currently| actively| an? current student)? enrolled\b.*\b(degree|program|college|university|school|student)\b/],
+  // And the bare "Are you a current university student?" (it was left to the
+  // AI step, which took 40 s on it).
+  ["enrolled", /^(?!(what|which|where|name|please (include|list|enter|provide))\b).*\b(are you|must be|be|currently|actively)\b( currently| actively| an? current student)? enrolled\b.*\b(degree|program|college|university|school|student)\b|^are you (an? )?(currently |presently )?(an? )?(current )?(college |university |undergraduate |graduate )?student$/],
   // ("Are you related or have close personal friendships with any current
   // an employer employees with whom you will be directly working…".)
   ["relatedToEmployee", /\b(are you|do you have)\b.*\b(related|relatives?|family members?|close (personal )?friendships?|personal relationships?)\b.*\b(employees?|employed (at|by|with))\b/],

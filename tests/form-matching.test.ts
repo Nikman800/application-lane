@@ -2249,6 +2249,9 @@ test("a current student answers Yes to being enrolled, and nobody else is answer
   assert.equal(pick(student, "Are you currently enrolled in a degree program?"), "Yes");
   // A Greenhouse list, read only when opened.
   assert.equal(pick(student, "Are you a current student enrolled in a college/university program or have graduated within the past 12 months", { kind: "combobox", options: [] }), "Yes");
+  // A bare yes/no question, asked by an employer's own form.
+  assert.equal(pick(student, "Are you a current university student?", { kind: "radio", options: ["Yes", "No"] }), "Yes");
+  assert.equal(pick(graduate, "Are you a current university student?", { kind: "radio", options: ["Yes", "No"] }), undefined);
   assert.equal(pick(graduate), undefined);
   assert.equal(pick(justStarted), undefined);
   // Which school is another question, answered with the school, not Yes.
