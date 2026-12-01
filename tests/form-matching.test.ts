@@ -3620,3 +3620,10 @@ test("a question for current employees that tells external applicants to select 
     assert.equal(proposals([field(label, { kind: "radio", options: [...options] })], inside)[0]?.value, undefined, `${label} (works there)`);
   }
 });
+
+test("an are-you-a-US-citizen question offered as sentences picks the citizen sentence for a saved citizen", () => {
+  const who = { ...profile, citizenships: ["US"], workAuthorization: [{ country: "US", status: "citizen", needsSponsorship: false }] };
+  const ask = "Are you a US Citizen? Due to the work performed and Acme's interactions with the defense community, US Citizenship is required.";
+  const options = ["I am a US Person (aka a lawful permanent resident, green card holder).", "I am a US Citizen.", "I am not a US Citizen or US Person."];
+  assert.equal(proposals([field(ask, { kind: "radio", options })], who as typeof profile)[0]?.value, "I am a US Citizen.", "citizen sentence");
+});

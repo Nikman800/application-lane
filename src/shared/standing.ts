@@ -610,6 +610,13 @@ export function standingAnswer(field: Field, profile: Profile): Answer | undefin
       choices: yes === "Yes" || /citizen/i.test(saved) ? (citizenCountry === "US" ? citizenWordings : ["Citizen"]) : undefined,
     };
   }
+  // "Are you a US Citizen?" offered as sentences ("I am a US Citizen.", "I am
+  // a US Person (aka a lawful permanent resident…)", "I am not a US Citizen
+  // or US Person."): a citizen is the one sentence saying so, without "not".
+  if (topic === "citizen" && citizenCountry === "US" && yes === "Yes" && field.options.length > 2) {
+    const stated = field.options.filter((option) => /\b(u s|us|united states) citizen\b/.test(normalize(option)) && !/\bnot\b/.test(normalize(option)));
+    if (stated.length === 1) return { value: stated[0] };
+  }
   if (topic === "clearance" && !yes && !field.options.length) return { value: saved.trim() };
   if (!yes) return field.options.length ? undefined : { value: saved.trim() };
   // An export-control list may name the kinds of U.S. person instead of Yes

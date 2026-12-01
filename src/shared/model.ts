@@ -513,7 +513,7 @@ export type Observation = {
   // that keeps the form apart from the posting, usually the posting.
   referrer?: string;
 };
-export const CONTENT_VERSION = "2026-11-30-state-list-education-line";
+export const CONTENT_VERSION = "2026-11-30-citizen-sentence";
 export type Proposal = {
   fieldId: string;
   value: string;
@@ -803,6 +803,10 @@ export type RelatedTab = {
   state: "unscanned" | "no-form" | "form" | "closed" | "unavailable";
   lastSeenAt: number;
   closedAt?: number;
+  // Opened from another of the application's tabs (its Apply opened the form
+  // in a new tab) and not yet read: once it loads, a form in it becomes the
+  // fill tab (tabs.ts, settleOpenedTab).
+  openedAt?: number;
 };
 export type FillAttempt = {
   id: string;
