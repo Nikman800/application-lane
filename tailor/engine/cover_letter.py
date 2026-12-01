@@ -67,6 +67,9 @@ PREAMBLE = r"""\documentclass[11pt]{article}
 
 \input{glyphtounicode}
 \pdfgentounicode=1
+% No word is broken, at a hyphen or elsewhere: lines stretch before a long
+% hyphenated word runs past the margin.
+\emergencystretch=3em
 \hyphenpenalty=10000
 \exhyphenpenalty=10000
 

@@ -1238,6 +1238,12 @@ test("the letter writer can introduce a project from late in a long profile, and
   assert.match(system.content, /first names a project, product, module or team .* say in a few plain words what it is/, "the writer introduces each project");
 });
 
+test("the LaTeX letter stretches a line before a long hyphenated word runs past its margin", async () => {
+  const source = await readFile(join(import.meta.dirname, "../tailor/engine/cover_letter.py"), "utf8");
+  assert.match(source, /\\hyphenpenalty=10000/);
+  assert.match(source, /\\emergencystretch=\d+em/, "lines may stretch");
+});
+
 test("a draft's penalty weighs unsupported claims, then sentences opening with I", async () => {
   const { letterPenalty, iOpened } = await import("../src/server/generation");
   assert.equal(iOpened(listy.join(" ")), 1);
