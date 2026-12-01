@@ -513,7 +513,7 @@ export type Observation = {
   // that keeps the form apart from the posting, usually the posting.
   referrer?: string;
 };
-export const CONTENT_VERSION = "2026-11-30-ukg-work-rows-by-content";
+export const CONTENT_VERSION = "2026-11-30-ukg-one-fill-at-a-time";
 export type Proposal = {
   fieldId: string;
   value: string;

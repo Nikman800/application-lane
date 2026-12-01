@@ -71,6 +71,11 @@ export function operationKey(frames: Frame[], profileRevision: number) {
     ]),
   ]);
 }
+// The site whose fills share a limit: an origin, or every UKG Pro board.
+function fillSite(url: string) {
+  const { origin, hostname } = new URL(url);
+  return /(^|\.)ultipro\.com$/i.test(hostname) ? "ultipro.com" : origin;
+}
 export async function pump() {
   await initial;
   // A history the backend missed (it was down when an application went in).
@@ -96,14 +101,19 @@ export async function pump() {
         continue;
       const origin = new URL(app.url).origin;
       if ((backoff.get(origin) || 0) > Date.now()) continue;
-      // At most two application mutations on a single site at once.
+      // At most two application mutations on a single site at once; one on
+      // UKG Pro (UltiPro), whose boards sign in through one account: a second
+      // tab's resume upload while the first's was in flight signed the
+      // applicant out of both, and every later save went to its sign-in page.
+      const site = fillSite(app.url);
       if (
         app.status === "queued" &&
         bg.state.applications.filter(
           (a) =>
+            a.id !== app.id &&
             activeStatuses.includes(a.status) &&
-            new URL(a.url).origin === origin,
-        ).length >= 2
+            fillSite(a.url) === site,
+        ).length >= (site === "ultipro.com" ? 1 : 2)
       )
         continue;
       const operation = app.operation;

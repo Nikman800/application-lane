@@ -25803,6 +25803,41 @@ test("UKG Pro job rows the site filled from the resume are paired with saved job
   expect((await state()).applications[0].missing.join(" "), "the unmatched row was not reported").toMatch(/UltiPro read a resume entry as a job: "Rivera Planner"\. Remove the row if it is not a job\./);
 });
 
+// UKG Pro: two tabs on one board filled at once, and the second tab's resume
+// upload signed the applicant out of both; every later save went to the
+// sign-in page. Fills on UKG Pro boards take turns.
+test("two UKG Pro applications are filled one after the other, never at once", async () => {
+  test.setTimeout(120000);
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, firstName: "Alex", lastName: "Rivera" } });
+  const body = (title: string) => `<!doctype html><title>${title} | Apply</title><main><h1>${title}</h1>
+    <div class="form-group"><label for="FirstName" class="control-label">First Name</label><input class="form-control" id="FirstName" type="text" autocomplete="given-name"></div>
+    <div class="form-group"><label for="LastName" class="control-label">Last Name</label><input class="form-control" id="LastName" type="text" autocomplete="family-name"></div></main>`;
+  await context.route(`${ukgOrigin}/acme/JobBoard/job/OpportunityApply**`, (route) =>
+    route.fulfill({ contentType: "text/html", body: body(new URL(route.request().url()).searchParams.get("opportunityId") === "1" ? "Data Analyst Intern" : "Data Engineer Intern") }),
+  );
+  const first = await context.newPage();
+  await first.goto(`${ukgOrigin}/acme/JobBoard/job/OpportunityApply?opportunityId=1`);
+  const second = await context.newPage();
+  await second.goto(`${ukgOrigin}/acme/JobBoard/job/OpportunityApply?opportunityId=2`);
+  const active = ["inspecting", "preparing", "filling"];
+  let most = 0;
+  let watching = true;
+  const watch = (async () => {
+    while (watching) {
+      const apps = (await state()).applications as Array<{ status: string }>;
+      most = Math.max(most, apps.filter((a) => active.includes(a.status)).length);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+  })();
+  await enqueue([first, second]);
+  await expect(first.locator("#FirstName")).toHaveValue("Alex", { timeout: 45_000 });
+  await expect(second.locator("#FirstName")).toHaveValue("Alex", { timeout: 45_000 });
+  await expect.poll(async () => ((await state()).applications as Array<{ status: string }>).every((a) => !active.includes(a.status) && a.status !== "queued"), { timeout: 45_000 }).toBe(true);
+  watching = false;
+  await watch;
+  expect(most, "two UKG Pro fills ran at once").toBe(1);
+});
+
 test("UKG Pro questions scrolled up inside the page's scroller stay in the scanned fields", async () => {
   test.setTimeout(120000);
   const asked = [
