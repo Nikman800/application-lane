@@ -981,15 +981,21 @@ export async function run(app: Application, operation: number) {
       // reveals), each round looking again for what the last one opened.
       // A field the last round's writes emptied (UKG Pro redraws its State
       // list empty when Country is written) is answered in the next.
+      // A field answered in a round and still empty after it is tried again
+      // in the next: UKG Pro's State list, emptied with Country by the resume
+      // parse, has no states until the rewritten Country has loaded them.
       let heldBefore = new Map<string, string>();
+      let tried = new Set<string>();
       for (let round = 0; round < 4; round++) {
         const lost = [
           ...(round ? [] : emptied(frame.observation.fields)),
-          ...frame.observation.fields.filter((f) => f.kind !== "file" && !f.value && !f.protected && heldBefore.has(f.id)),
+          ...frame.observation.fields.filter((f) => f.kind !== "file" && !f.value && !f.protected && (heldBefore.has(f.id) || tried.has(f.id))),
           ...frame.observation.fields.filter((f) => f.kind !== "file" && !f.value && !f.protected && !resume.fieldsBeforeResume?.has(f.id)),
         ];
         const again = lost.length ? proposals(frame.observation.fields, profile).filter((proposal) => lost.some((field) => field.id === proposal.fieldId)) : [];
         if (!again.length) break;
+        // Once each: a field that will not take its answer is not retried.
+        tried = new Set(again.map((proposal) => proposal.fieldId).filter((id) => !tried.has(id)));
         for (const field of frame.observation.fields) resume.fieldsBeforeResume?.add(field.id);
         heldBefore = new Map(frame.observation.fields.filter((f) => f.value).map((f) => [f.id, f.value]));
         const applied = await applyFrame(app, frame, again, operation);

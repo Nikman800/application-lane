@@ -190,7 +190,8 @@ export function guardedRecord(
   // Only the same answer: one planned before the list's options were read
   // ("No", "December 2027") failed, and its corrected one ("Not
   // Applicable", "December") was then never tried.
-  if (record.failedOperation === cs.operation && (!("value" in proposal) || (proposal as { value?: string }).value === record.failedValue))
+  if (record.failedOperation === cs.operation && (!("value" in proposal) || (proposal as { value?: string }).value === record.failedValue) &&
+      listedOptions(record.element) === record.failedOptions)
     return { reason: "The field already failed in this fill." };
   if (record.revision !== proposal.revision) return { reason: "The field revision changed since inspection." };
   if (valueOf(record.element) !== proposal.expectedValue) return { reason: "The field value changed since inspection." };
@@ -225,4 +226,10 @@ export function changed(record: RecordEntry) {
   record.automationWritten = true;
   // The write stays attributed for writeGrace: frameworks commonly rewrite
   // the field right after our events, and that is not a user edit.
+}
+
+// A native list's option texts, to tell a list that has since loaded or
+// changed from the one an answer failed on; other controls have none.
+export function listedOptions(element: Element): string | undefined {
+  return element instanceof HTMLSelectElement ? [...element.options].map((option) => option.text).join("\n") : undefined;
 }

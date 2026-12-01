@@ -9,7 +9,7 @@ import { fillClick } from "../../engine/page/click-gate";
 import { type Proposal, normalize } from "../../shared/model";
 import { cs } from "./state";
 import { Command, calendarBox, legacyReactSelect, listButton, pause } from "./core";
-import { changed, guardedRecord, valid } from "./guards";
+import { changed, guardedRecord, listedOptions, valid } from "./guards";
 import { awaitSiteSave, documentId, nodeRecords, ownLabel, records } from "./tracking";
 import { checkControl, clickBox, fillPaylocityAddress, fillPlacePicker, fillRipplingLocation, selectCustom, typeTrusted } from "./choose";
 import { valueOf } from "./controls";
@@ -380,6 +380,7 @@ export async function apply(command: Command) {
       if (!/has focus outside this selection\.?$/.test((error as Error).message)) {
         record.failedOperation = cs.operation;
         record.failedValue = proposal.value;
+        record.failedOptions = listedOptions(record.element);
       }
       record.fillWarning = (error as Error).message.slice(0, 350);
       results.push({

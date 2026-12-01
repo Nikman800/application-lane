@@ -25644,6 +25644,56 @@ test("a UKG Pro State list already showing the saved state is written again afte
   await expect(page.locator("#State option:checked"), "the state list the country redrew was left empty").toHaveText("Virginia");
 });
 
+// UKG Pro: parsing the uploaded resume emptied Country and redrew the State
+// list empty (its states load for a country). The fill wrote Country again,
+// but State, whose list was still empty in that round, was not tried in the
+// next, once the country's states had loaded.
+test("a UKG Pro State list the resume parse emptied is filled once the rewritten Country loads its states", async () => {
+  test.setTimeout(120000);
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, address: "100 E. Mill Way", addressLine2: "", city: "Blacksburg", state: "Virginia", postalCode: "24060", country: "United States" } });
+  await context.route(`${ukgOrigin}/acme/JobBoard/job/States**`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const id = new URL(route.request().url()).searchParams.get("countryId");
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify(id === "us-id" ? [{ Id: "va-id", Name: "Virginia" }, { Id: "az-id", Name: "Arizona" }] : id === "ca-id" ? [{ Id: "on-id", Name: "Ontario" }] : []) });
+  });
+  await context.route(`${ukgOrigin}/acme/JobBoard/job/OpportunityApply**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><title>Data Analyst Intern | Apply</title><main><h1>Data Analyst Intern</h1>
+      <div class="panel panel-transparent" role="region" aria-label="Contact Information"><div class="panel-heading"><div class="panel-title"><h2 class="collapsible-panel-title">Contact Information</h2></div></div>
+      <div class="panel-collapse collapse in"><div class="panel-body"><form novalidate autocomplete="on">
+        <div class="row"><div class="col-md-8"><div class="form-group"><label for="Country" class="control-label">Country</label>
+          <select class="form-control focus-visible" id="Country" name="Country" autocomplete="country-name"><option value="" selected>Choose...</option><option value="ca-id">Canada</option><option value="us-id">United States</option></select></div></div></div>
+        <div class="row"><div class="col-md-16"><div class="form-group"><label for="AddressLine1" class="control-label required">Address 1</label><input id="AddressLine1" type="text" class="form-control" autocomplete="address-line1" required></div></div></div>
+        <div class="row"><div class="col-md-8"><div class="form-group"><label for="City" class="control-label required">City</label><input id="City" type="text" class="form-control" autocomplete="address-level2" required></div></div>
+          <div class="col-md-8"><div class="form-group"><label for="State" class="control-label required">State / Province</label><select class="form-control" id="State" required autocomplete="address-level1"><option value="" selected>Choose...</option></select></div></div>
+          <div class="col-md-8"><div class="form-group"><label for="PostalCode" class="control-label required">Zip / Postal Code</label><input type="text" id="PostalCode" class="form-control" autocomplete="postal-code" required></div></div></div>
+      </form></div></div></div>
+      <div class="form-group"><label for="resume">Upload Resume</label><input type="file" id="resume" name="file"></div></main><script>
+        const country = document.getElementById("Country");
+        const loadStates = async () => {
+          const state = document.getElementById("State");
+          state.innerHTML = '<option value="" selected>Choose...</option>';
+          const response = await fetch("/acme/JobBoard/job/States?countryId=" + country.value);
+          for (const item of await response.json()) state.insertAdjacentHTML("beforeend", '<option value="' + item.Id + '">' + item.Name + '</option>');
+        };
+        country.addEventListener("change", loadStates);
+        // Parsing the uploaded resume redraws the address: Country is lost and
+        // the State list is drawn again for no country.
+        document.getElementById("resume").addEventListener("change", () => setTimeout(() => { country.value = ""; loadStates(); }, 1500));
+      </script>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${ukgOrigin}/acme/JobBoard/job/OpportunityApply?opportunityId=1`);
+  await panel.bringToFront();
+  await background(page);
+  await enqueue([page]);
+  await expect.poll(async () => (await state()).applications[0]?.status, { timeout: 60_000 }).toMatch(/ready|awaiting-user/);
+  await expect(page.locator("#Country option:checked")).toHaveText("United States");
+  await expect(page.locator("#State option:checked"), "the State list the resume parse emptied was left on Choose...").toHaveText("Virginia");
+});
+
 test("ADP address step reads error-state labels ('City is required') by the input's validationmessage", async () => {
   // ADP capture 8a3292ac: after a failed validation ADP rewrites each label
   // ("Address Line 1" -> "Address Line 1 is required") and names the suffix

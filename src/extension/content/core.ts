@@ -113,6 +113,9 @@ export type RecordEntry = {
   failedOperation?: number;
   // The answer that failed: another one is still tried in the same fill.
   failedValue?: string;
+  // A list's options when it failed: once they change, the answer is tried
+  // again (UKG Pro's State list, still loading for the Country just written).
+  failedOptions?: string;
   // Put there by the site from a parsed resume, so the profile may replace it.
   siteValue?: boolean;
   // A site value a site rule found already right (see onConfirmed).
