@@ -313,7 +313,8 @@ export function deterministicAnswer(
     [/^(first|given) name$|^legal first name$/, "firstName"],
     [/^(last|family|sur) ?name$|^legal last name$/, "lastName"],
     [preferredNameLabel, "preferredName"],
-    [/^(legal )?middle name(?: please leave (?:it |this )?blank if you (?:do not|don t) have (?:a|one)(?: middle name)?)?$/, "middleName"],
+    // UKG Pro's name row labels it "Middle", between First and Last.
+    [/^middle$|^(legal )?middle name(?: please leave (?:it |this )?blank if you (?:do not|don t) have (?:a|one)(?: middle name)?)?$/, "middleName"],
     // The profile keeps one last name: the one the applicant goes by too.
     [/^preferred (last|family|sur) ?name$/, "lastName"],
     [/^e ?mail( address)?$|^what is your (personal |preferred |primary |best |current )?e ?mail( address)?$/, "email"],

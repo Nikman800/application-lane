@@ -1744,6 +1744,8 @@ test("a legal name includes the middle name, an everyday full name does not", ()
   assert.equal(value("Please state your full legal name:"), "Alex Jordan Rivera");
   assert.equal(value("Middle name"), "Jordan");
   assert.equal(value("Middle initial"), "J");
+  // UKG Pro's name row: Title, First, Middle, Last, Suffix.
+  assert.equal(value("Middle"), "Jordan", "a bare Middle box in the name row gets the middle name");
   assert.equal(value("Full name"), "Alex Rivera");
   assert.equal(value("First and last name"), "Alex Rivera");
   // Without a middle name saved, the legal name is the first and last name,
