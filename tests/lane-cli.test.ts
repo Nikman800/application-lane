@@ -393,3 +393,37 @@ test("links already tracked, submitted ones too, are named and not queued again"
   assert.deepEqual(fresh, ["https://jobs.lever.co/contoso/2", "https://jobs.lever.co/contoso/3"]);
   assert.equal(trackedNote(known), " Already tracked, not queued again: Acme — Software Engineer Intern (submitted).");
 });
+
+// The fixer restarted the backend and ran a refill in the same breath: the
+// backend was not listening yet, the command failed at once, and no fill
+// started. A command waits for a backend that is starting; one that never
+// starts is still reported.
+test("a command waits for a backend that is still starting", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "lane-cli-"));
+  const cfg = configSchema.parse({ token: "cli-fixture-token-".repeat(3), model: "fixture", endpoint: "http://127.0.0.1:9/v1", postingLookup: false });
+  await writeFile(join(directory, "config.json"), JSON.stringify(cfg));
+  const { server } = await createApp(cfg, directory);
+  // A free port, closed again: nothing listens there yet.
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const port = (server.address() as { port: number }).port;
+  server.close();
+  await once(server, "close");
+  const lane = (wait: string) =>
+    run(process.execPath, ["--import", "tsx", "scripts/lane.ts", "status"], { env: { ...process.env, LANE_DATA_DIR: directory, LANE_URL: `http://127.0.0.1:${port}`, LANE_BACKEND_WAIT_MS: wait } })
+      .then(({ stdout, stderr }) => ({ failed: false, stdout, stderr }), (error) => ({ failed: true, stdout: String(error.stdout), stderr: String(error.stderr) }));
+  const gone = await lane("1000");
+  assert.equal(gone.failed, true);
+  assert.match(gone.stderr, /backend is not running/);
+  const started = lane("30000");
+  setTimeout(() => server.listen(port, "127.0.0.1"), 3000);
+  try {
+    const result = await started;
+    // Reached: an empty backend answers that the extension has sent nothing.
+    assert.match(result.stderr, /Waiting for the backend/);
+    assert.match(result.stderr + result.stdout, /has not sent its queue yet/);
+    assert.doesNotMatch(result.stderr, /backend is not running/);
+  } finally {
+    server.close();
+  }
+});

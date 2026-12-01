@@ -48,14 +48,38 @@ async function token(): Promise<string> {
   }));
   return config.token;
 }
+// A backend just restarted is not listening yet for a moment: a command run
+// right after the restart (the fixer's build, restart, then refill) failed at
+// once and no fill was started. A refused connection is tried again for a
+// while (LANE_BACKEND_WAIT_MS, 30 s); the request never reached the backend,
+// so nothing runs twice. Any other failure is reported at once.
+const backendWait = Math.max(0, Number(process.env.LANE_BACKEND_WAIT_MS ?? 30_000) || 0);
+let waitedForBackend = false;
+const refused = (error: unknown) => {
+  const cause = (error as { cause?: { code?: string; errors?: { code?: string }[] } })?.cause;
+  return cause?.code === "ECONNREFUSED" || Boolean(cause?.errors?.some((inner) => inner.code === "ECONNREFUSED"));
+};
 async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
-  const response = await fetch(`${base}${path}`, {
+  const request = async () => fetch(`${base}${path}`, {
     method,
     headers: { Authorization: `Bearer ${await token()}`, ...(body ? { "Content-Type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
-  }).catch(() => {
-    throw new Error(`The backend is not running at ${base}. Start it with npm start in the project folder (or application-lane if installed), and keep that window open.`);
   });
+  const until = Date.now() + backendWait;
+  let response: Response | undefined;
+  while (!response) {
+    try {
+      response = await request();
+    } catch (error) {
+      if (!refused(error) || Date.now() >= until)
+        throw new Error(`The backend is not running at ${base}. Start it with npm start in the project folder (or application-lane if installed), and keep that window open.`);
+      if (!waitedForBackend) {
+        waitedForBackend = true;
+        process.stderr.write(`Waiting for the backend at ${base} to start…\n`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || `The backend answered ${response.status}.`);
   return data as T;
