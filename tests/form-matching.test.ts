@@ -1314,11 +1314,22 @@ test("acknowledgement boxes are ticked only with the profile's permission, and n
   // Never these, permission or not.
   assert.equal(ticked("Signature: I agree and sign electronically"), undefined);
   assert.equal(ticked("I do not agree"), undefined);
+  assert.equal(ticked("I acknowledge and agree to be bound by the Arbitration Agreement"), undefined, "an arbitration agreement is left to the applicant");
+  assert.equal(ticked("I agree to waive my right to a jury trial"), undefined);
   assert.equal(ticked("I agree to receive SMS text messages about my application"), undefined);
   assert.equal(ticked("I consent to join the talent community for future opportunities"), undefined);
   assert.equal(ticked("Immuta has my consent to contact me about future job opportunities."), undefined);
   // And only boxes: a consent question with options is the applicant's.
   assert.equal(proposals([field("Do you consent to a background check?", { kind: "select", options: ["Yes", "No"] })], allowed).length, 0);
+});
+
+test("a work-authorization yes/no question asked as a box to write in is answered Yes or No", () => {
+  const applicant = profileSchema.parse({ ...profile, workAuthorization: [{ country: "US", status: "citizen", needsSponsorship: false }] });
+  const written = (label: string, kind = "textarea") => proposals([field(label, { kind })], applicant)[0]?.value;
+  assert.equal(written("Are you legally eligible for employment in the United States?"), "Yes", "the eligibility text area is answered Yes");
+  assert.equal(written("Will you now or in the future require visa sponsorship?", "text"), "No");
+  // A box asking for a status or details is not a yes/no question.
+  assert.equal(written("If you are authorized to work in the United States, please describe your status."), undefined);
 });
 
 test("a screening question is read from what it asks, not from the instructions after it", () => {

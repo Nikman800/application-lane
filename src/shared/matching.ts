@@ -913,7 +913,9 @@ export function profileAnswer(
     profile.acknowledgeTerms &&
     !/^no\b/.test(ownOption) &&
     /\b(agree\w*|acknowledg\w*|consent\w*|certif\w*|accept\w*|i (understand|confirm|attest|have read|authorize|hereby)|privacy (policy|notice|statement)|terms (and|of) )/.test(label) &&
-    !/\bsign(ature|ing|ed)?\b|\binitials?\b|\b(do not|don t|not|decline to) (agree|consent|accept|authorize|wish)\b|\b(sms|text messages?|texts?|whatsapp|marketing|newsletter|promotional|job alerts?|talent (community|network|pool)|future (job |career |employment )?(opportunit\w*|openings?|roles?|positions?)|contact me about|keep me (informed|updated|posted))\b/.test(label)
+    // An arbitration agreement or a waiver of the right to sue or to a jury
+    // gives up legal rights: the applicant's to agree to, never a setting's.
+    !/\barbitrat\w*|\bwaive\w*|\bwaiver\b|\bclass (action|or collective)\b|\bjury\b|\bsign(ature|ing|ed)?\b|\binitials?\b|\b(do not|don t|not|decline to) (agree|consent|accept|authorize|wish)\b|\b(sms|text messages?|texts?|whatsapp|marketing|newsletter|promotional|job alerts?|talent (community|network|pool)|future (job |career |employment )?(opportunit\w*|openings?|roles?|positions?)|contact me about|keep me (informed|updated|posted))\b/.test(label)
   )
     return { value: "Yes" };
   // "…I have read and understand the above statement" as Yes or No, after a
@@ -1977,6 +1979,15 @@ function screeningAnswer({ field, profile, label, qualified, saved, immigration,
         // country where this position is located?" (one employer's Workday): the job's country again.
         .replace(/\b(in )?that country\b/, ""),
     );
+  // The yes/no question as a box to write in ("Are you legally eligible for
+  // employment in the United States?" as a UKG Pro text area): the plain
+  // answer, never one asked with a status, a type or details to give.
+  if (screening && !field.options.length && /^(text|textarea)$/.test(field.kind) &&
+    /^(are|do|will|would|can|could) you\b/.test(normalize(askedPart(field.label))) &&
+    !/\b(explain|describe|details?|provide|list|specify|which|what|status|type|if (yes|no|so))\b/.test(normalize(field.label))) {
+    const answer = authorizationAnswer(profile, askedPart(field.label), screening.field);
+    if (answer === "Yes" || answer === "No") return { value: answer };
+  }
   if (screening && (field.options.length || remoteBinary)) {
     const answer = authorizationAnswer(profile, askedPart(field.label), screening.field);
     if (answer !== "Yes" && answer !== "No") return;
