@@ -5579,6 +5579,41 @@ test("the dashboard's Find jobs lists openings spread out across companies when 
   await panel.getByRole("region", { name: "Openings found" }).getByLabel("Order").selectOption("best");
 });
 
+// Oracle Recruiting Cloud read a required GPA list empty, then redrew it as
+// a new element holding "NA" that no one chose. The change was taken for the
+// applicant's (protected: "replaced element changed value"), so the profile's
+// GPA was never written and "NA" was kept.
+test("a list the site redraws from empty to its own value is the site's, not the applicant's", async () => {
+  await context.route(`${oracleOrigin}/hcmUI/redrawn-gpa`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><title>Apply</title><main>
+        <div class="input-row" id="row"><label for="gpa-42" class="input-row__label">My cumulative GPA (4.0 Scale) for my overall course work is:</label>
+          <div class="input-row__control-container"><input id="gpa-42" name="300000409765836" type="text" role="combobox" aria-autocomplete="list" aria-haspopup="grid" aria-expanded="false" aria-required="true" class="cx-select-input" autocomplete="none" value=""></div></div>
+      </main>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${oracleOrigin}/hcmUI/redrawn-gpa`);
+  const tabId = await panel.evaluate(async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)!.id!, page.url());
+  await worker.evaluate(async (tabId) => chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] }), tabId);
+  const applicationId = crypto.randomUUID();
+  const bound = await content(page, { type: "BIND", applicationId, operation: 1, locks: [] });
+  expect(bound.data.fields.find((field: { label: string }) => /cumulative GPA/.test(field.label))).toMatchObject({ value: "", protected: false });
+  // The site redraws the list as a new element, with its own value.
+  await page.evaluate(() => {
+    const container = document.querySelector(".input-row__control-container")!;
+    const redrawn = document.createElement("input");
+    for (const name of ["id", "name", "type", "role", "aria-autocomplete", "aria-haspopup", "aria-expanded", "aria-required", "class", "autocomplete"])
+      redrawn.setAttribute(name, document.getElementById("gpa-42")!.getAttribute(name)!);
+    redrawn.value = "NA";
+    container.replaceChildren(redrawn);
+  });
+  const after = await content(page, { type: "INSPECT" });
+  expect(after.data.fields.find((field: { label: string }) => /cumulative GPA/.test(field.label))).toMatchObject({ value: "NA", protected: false });
+  await page.close();
+});
+
 test("trusted pointer and key activity pauses without locking an unchanged field", async () => {
   const page = await context.newPage();
   await page.goto(`${origin}/unchanged-interaction`);

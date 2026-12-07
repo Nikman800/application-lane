@@ -149,8 +149,9 @@ export function inspect(): Observation {
         // its own. SuccessFactors' resume parser put "UNSPECIFIED" over
         // the profile's company, its own title and the 1st and the 30th for dates, and
         // they were kept as the applicant's (Fabrikam).
+        // An empty one too: Oracle Recruiting Cloud redrew a GPA list read
+        // empty as a new element holding "NA", kept as the applicant's.
         previous &&
-        previous.last &&
         previous.element !== element &&
         previous.last !== current &&
         !writePending(previous) &&
@@ -167,7 +168,7 @@ export function inspect(): Observation {
         record.automationWritten = false;
         record.siteValue = true;
         record.confirmed = false;
-        record.fillWarning = "The site replaced the value that was filled.";
+        if (previous.last) record.fillWarning = "The site replaced the value that was filled.";
       } else if (
         previous &&
         previous.element !== element &&
