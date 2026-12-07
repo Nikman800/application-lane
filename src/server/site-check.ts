@@ -38,7 +38,11 @@ function registered(host: string): string {
   return parts.slice(parts.length > 2 && parts.at(-2)!.length <= 3 && parts.at(-1)!.length === 2 ? -3 : -2).join(".");
 }
 
-export function siteOfAddress(url: string): SiteCheck | undefined {
+// `related`: a host under the same registered domain as a rule's counts
+// (careers.example.com for jobs.example.com). Not for links read off a page:
+// an UltiPro job page's "download Internet Explorer" link to
+// windows.microsoft.com made it Microsoft's careers site.
+export function siteOfAddress(url: string, related = true): SiteCheck | undefined {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -51,7 +55,7 @@ export function siteOfAddress(url: string): SiteCheck | undefined {
   const host = parsed.hostname.toLowerCase();
   for (const rule of rules)
     if (rule.hosts.some((ruled) => (ruled.startsWith(".") ? host.endsWith(ruled) || host === ruled.slice(1) : host === ruled) ||
-        (!ruled.startsWith(".") && registered(ruled) === registered(host))))
+        (related && !ruled.startsWith(".") && registered(ruled) === registered(host))))
       return { ats: rule.ats, by: "host" };
   // Boards that embed an ATS name it in the address they link to.
   const params = parsed.searchParams;
@@ -70,7 +74,7 @@ export function siteOfAddress(url: string): SiteCheck | undefined {
 export function siteOfPage(html: string): SiteCheck | undefined {
   for (const match of html.matchAll(/https?:\/\/[^\s"'<>\\)]+/g)) {
     const link = match[0].replace(/&amp;/g, "&");
-    const found = siteOfAddress(link);
+    const found = siteOfAddress(link, false);
     if (found?.ats && found.by !== "parameter") return { ats: found.ats, via: link, by: "page" };
   }
   return undefined;
@@ -109,7 +113,10 @@ export async function checkSites(
   concurrency = 6,
   lookup: Lookup = lookupAll,
 ): Promise<Map<string, SiteCheck>> {
-  const pending = [...new Set(urls)].filter((url) => !cache.has(url));
+  // A check read off a page link that no longer leads to its ATS (a rule
+  // since made stricter) is made again.
+  const stale = (check: SiteCheck) => check.by === "page" && Boolean(check.via) && siteOfAddress(check.via!, false)?.ats !== check.ats;
+  const pending = [...new Set(urls)].filter((url) => !cache.has(url) || stale(cache.get(url)!));
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(concurrency, pending.length) }, async () => {
     while (next < pending.length) {

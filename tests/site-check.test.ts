@@ -40,6 +40,21 @@ test("a careers page is read for the ATS its links lead to", async () => {
   assert.equal(cache.get("https://jobs.lever.co/acme/1")?.ats, "Lever");
 });
 
+// An UltiPro job page links to windows.microsoft.com to download Internet
+// Explorer; any microsoft.com address was taken for Microsoft's careers
+// site, and the listing said "Applies on Microsoft Careers". A check cached
+// that way is made again.
+test("a page's link to another part of a ruled company's domain is not its ATS", async () => {
+  const page = "https://recruiting.example.net/Board/OpportunityDetail?opportunityId=1";
+  const fetcher = (async () => new Response('<a href="http://windows.microsoft.com/en-us/internet-explorer/download-ie">Upgrade your browser</a>', { status: 200 })) as typeof fetch;
+  assert.deepEqual(await checkSite(page, fetcher, publicLookup), { by: "none" });
+  const cache = new Map<string, SiteCheck>([[page, { ats: "Microsoft Careers", via: "http://windows.microsoft.com/en-us/internet-explorer/download-ie", by: "page" }]]);
+  await checkSites([page], cache, fetcher, 6, publicLookup);
+  assert.deepEqual(cache.get(page), { by: "none" });
+  // A listing on the company's own careers host is still known by it.
+  assert.equal(siteOfAddress("https://apply.careers.microsoft.com/careers/job/1970393557113844")?.ats, "Microsoft Careers");
+});
+
 test("a listing that names this computer or its network is never opened", async () => {
   const opened: string[] = [];
   const fetcher = (async (input: string | URL) => {
