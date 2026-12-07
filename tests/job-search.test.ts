@@ -171,3 +171,27 @@ test("a listing is tracked by its job's id whatever the company was saved as", (
   assert.equal(isTracked(listing("Zeta", "AI Data Analyst Intern", "https://zeta.wd3.myworkdayjobs.com/Zeta_Careers/job/Plano-TX/AI-Data-Analyst-Intern_R121971-1"), known), false);
   assert.equal(isTracked(listing("Eta", "Hardware Engineer", "https://jobs.ashbyhq.com/f7d8749a-72d6-407c-bf98-292ea630c73a/11111111-2222-4333-8444-555555555555"), known), false);
 });
+
+// A search marked four new openings "Tracked" from submissions to other jobs:
+// the submission's tab ended on an id-less page (Workday's userHome, Oracle's
+// my-profile) matched by title, and ids that are no job's own (a Workday
+// location's street number, an Oracle site's CX_ number) matched across jobs.
+// A submission whose posting on the listing's site names another job is
+// another job.
+test("a listing is not tracked by a submission whose posting names another job on that site", () => {
+  const sent = knownOpenings([
+    { url: "https://acme.wd1.myworkdayjobs.com/en-US/UR/userHome", postingUrl: "https://acme.wd1.myworkdayjobs.com/UR/job/Springfield-IL/Software-Engineer-Intern_2642721", company: "acme", title: "Software Engineer Intern" },
+    { url: "https://contoso.wd5.myworkdayjobs.com/en-US/ext/userHome", postingUrl: "https://contoso.wd5.myworkdayjobs.com/ext/job/US-VA-STERLING-291--22640-Main-St/Software-Engineering-Intern_01888020", company: "contoso", title: "Software Engineering Intern" },
+    { url: "https://beta.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_45001/my-profile", postingUrl: "https://beta.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_45001/job/350821", company: "beta", title: "Intern Conversion - Software Engineer" },
+    { url: "https://careers-gamma.icims.com/jobs/19953/software-engineer-1/job?mode=submit_apply", postingUrl: "https://careers.gamma.test/jobs/19953?icims=1", company: "gamma", title: "Software Engineer 1" },
+  ]);
+  const listing = (company: string, title: string, url: string) => ({ company, title, url, locations: [] });
+  assert.equal(isTracked(listing("Acme", "Software Engineer Intern", "https://acme.wd1.myworkdayjobs.com/UR/job/Springfield-IL/Software-Engineering-Intern_2643462"), sent), false);
+  assert.equal(isTracked(listing("Contoso", "Software Engineer 1", "https://contoso.wd5.myworkdayjobs.com/ext/job/US-VA-STERLING-291--22640-Main-St/Software-Engineer-I_01892376"), sent), false);
+  assert.equal(isTracked(listing("Beta", "Software Engineer New Grad", "https://beta.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_45001/job/352642"), sent), false);
+  assert.equal(isTracked(listing("Gamma", "Software Engineer 1", "https://careers.gamma.test/jobs/23237?icims=1&lang=en-us"), sent), false);
+  // The submitted jobs themselves still are.
+  assert.equal(isTracked(listing("Acme", "Software Engineer Intern", "https://acme.wd1.myworkdayjobs.com/UR/job/Springfield-IL/Software-Engineer-Intern_2642721"), sent), true);
+  assert.equal(isTracked(listing("Beta", "Intern Conversion - Software Engineer", "https://beta.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_45001/job/350821"), sent), true);
+  assert.equal(isTracked(listing("Gamma", "Software Engineer 1", "https://careers.gamma.test/jobs/19953?icims=1&lang=en-us"), sent), true);
+});

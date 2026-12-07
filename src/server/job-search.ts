@@ -34,15 +34,18 @@ export function openingKey(url: string): string {
 // it is seldom the listing's own, and is matched by more than that
 // (: of the day's submitted openings, only those whose apply page
 // kept the listing's address were marked tracked).
-export type KnownOpening = { url: string; company?: string; title?: string };
+// `addresses` are all the addresses of the application it came from.
+export type KnownOpening = { url: string; company?: string; title?: string; addresses?: string[] };
 
 // Each address an application or submission is known by: where its tab is
 // now (a confirmation page once submitted), the listing it began at, and
 // its posting. one employer's and one employer's listings were offered again once their
 // applications were sent.
 export function knownOpenings(saved: (KnownOpening & { sourceUrl?: string; postingUrl?: string })[]): KnownOpening[] {
-  return saved.flatMap(({ url, sourceUrl, postingUrl, company, title }) =>
-    [...new Set([url, sourceUrl, postingUrl].filter((address): address is string => Boolean(address)))].map((address) => ({ url: address, company, title })));
+  return saved.flatMap(({ url, sourceUrl, postingUrl, company, title }) => {
+    const addresses = [...new Set([url, sourceUrl, postingUrl].filter((address): address is string => Boolean(address)))];
+    return addresses.map((address) => ({ url: address, company, title, addresses }));
+  });
 }
 
 const compact = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -76,6 +79,16 @@ function jobIds(url: string): string[] {
 const host = (url: string) => {
   try { return new URL(url).hostname.toLowerCase(); } catch { return ""; }
 };
+// The job's own id: the id that comes last in its address (Workday's
+// "…_01892376" after a location's street number "22640", Oracle's
+// "/job/352642" after its site's "CX_45001").
+function ownId(url: string): string | undefined {
+  let text = url;
+  try { text = decodeURIComponent(url); } catch { /* a stray "%": read it as it is */ }
+  const ids = jobIds(url).filter((id) => !/^[0-9a-f]{8}-[0-9a-f]{4}-/.test(id));
+  const at = (id: string) => text.toUpperCase().lastIndexOf(id.toUpperCase()) + id.length;
+  return ids.sort((a, b) => at(b) - at(a))[0];
+}
 
 // A title's words without its season, year, dates or the listing's places:
 // "Compiler Software Engineering Intern - Summer 2027" is the listing's
@@ -111,7 +124,12 @@ export function isTracked(listing: { url: string; company: string; title: string
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-/;
     const ownUuid = (list: string[]) => list.filter((id) => uuid.test(id)).at(-1);
     if (ownUuid(ids) && ownUuid(ids) === ownUuid(theirs)) return true;
-    if (host(opening.url) === host(listing.url) && ids.some((id) => !uuid.test(id) && theirs.includes(id))) return true;
+    // An application whose address on the listing's site names another job
+    // is another job, whatever its other addresses (a userHome, a
+    // confirmation page) or its title say.
+    const mine = ownId(listing.url);
+    if (mine && (opening.addresses || [opening.url]).some((address) => host(address) === host(listing.url) && ownId(address) && ownId(address) !== mine)) return false;
+    if (host(opening.url) === host(listing.url) && mine && mine === ownId(opening.url)) return true;
     if (!opening.company || !sameCompany(opening.company, listing.company)) return false;
     if (ids.length && theirs.some((id) => ids.includes(id))) return true;
     // Two openings of one site, each named by its own id, are two openings

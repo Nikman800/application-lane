@@ -445,7 +445,7 @@ if (kind === "unit" || kind === "full") {
   record();
   const begun = Date.now();
   const files = many("file");
-  const step = await run("unit tests", "unit", [process.execPath, "--import", "tsx", "--test", ...(files.length ? files : readdirSync(join(dir, "tests")).filter((name) => name.endsWith(".test.ts")).sort().map((name) => `tests/${name}`))], dir, {}, minutes(15));
+  const step = await run("unit tests", "unit", [process.execPath, "--import", "tsx", "--test", "--test-reporter=tap", ...(files.length ? files : readdirSync(join(dir, "tests")).filter((name) => name.endsWith(".test.ts")).sort().map((name) => `tests/${name}`))], dir, {}, minutes(15));
   timing.executionMs += Date.now() - begun;
   const log = readFileSync(step.log, "utf8");
   step.counts = nodeTestCounts(log);
