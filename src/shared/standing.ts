@@ -102,7 +102,9 @@ const topics: [Topic, RegExp][] = [
   // one employer's "Have you ever provided services to an employer or any of its
   // subsidiaries/affiliates as a contingent worker or contractor…"
   // is the same question.
-  ["priorEmployment", /\b(previously|ever|formerly|in the past)\b.*\b(worked|employed|been employed|an employee|a contractor|contractor|contingent worker|provided services)\b|\bformer employee\b|\b(current or former|former or current)\b.*\b(intern|employee|page|contractor|worker)\b|\bworked (for|at|with) us before\b|\b(worked|been employed) (for|at|by) .+ (in|within|during) the (past|last)\b|\b(worked|been employed|employed) (for|at|by|with) .+ before\b/],
+  // ("Are you currently an employee or contractor at an employer?", Greenhouse:
+  // answered only No, by the same rule, see priorEmploymentAnswer's use.)
+  ["priorEmployment", /^(are|is) you currently (an? )?(employee|contractor|worker)\b.*\b(at|of|for|with)\b|\b(previously|ever|formerly|in the past)\b.*\b(worked|employed|been employed|an employee|a contractor|contractor|contingent worker|provided services)\b|\bformer employee\b|\b(current or former|former or current)\b.*\b(intern|employee|page|contractor|worker)\b|\bworked (for|at|with) us before\b|\b(worked|been employed) (for|at|by) .+ (in|within|during) the (past|last)\b|\b(worked|been employed|employed) (for|at|by|with) .+ before\b/],
   // Asked on most SuccessFactors forms, and left to the applicant each time
   //: "Are you able to perform the essential job
   // functions … with or without reasonable accommodation?", "Military
@@ -403,7 +405,10 @@ export function standingAnswer(field: Field, profile: Profile): Answer | undefin
   // advertised salary band meet your expectations?", a SmartRecruiters
   // screening step): Yes. A question naming a figure is weighed
   // against the profile's below instead.
-  if (topic === "salary" && field.options.some((option) => /^yes\b/i.test(option.trim())) && !/\d/.test(field.label) &&
+  // A list that draws its options only once opened (Greenhouse's "Does the
+  // compensation range stated in the job posting align with your
+  // expectations?") shows none yet: the saved figure was written into it.
+  if (topic === "salary" && (field.options.some((option) => /^yes\b/i.test(option.trim())) || (!field.options.length && /^(combobox|select|listbox|radio)$/.test(field.kind))) && !/\d/.test(field.label) &&
       /\b(advertised|posted|stated|listed|published|offered|this|the) (salary|pay|compensation|wage)( band| range| bracket)?\b/.test(label) &&
       /\b(meets?|match(es)?|aligns?|fits?|suits?|acceptable|in line)\b/.test(label))
     return yesNo("Yes", field);
@@ -444,7 +449,14 @@ export function standingAnswer(field: Field, profile: Profile): Answer | undefin
     return;
   if (topic === "priorEmployment") {
     const answer = priorEmploymentAnswer(profile, field.label);
-    return answer ? yesNo(answer, field) : undefined;
+    // Working there now is answered only No: a past job there is not one held now.
+    if (/^(are|is) you currently\b/.test(label) && answer !== "No") return;
+    if (answer !== "No") return answer ? yesNo(answer, field) : undefined;
+    // A list of ways one has been ("Current Employee", "Current
+    // Contractor", "Neither", Greenhouse) says No as Neither, often drawn
+    // only once it opens.
+    const no = yesNo("No", field);
+    return no.value === "No" ? { ...no, choices: [...(no.choices || []), "Neither", "None of the above"] } : no;
   }
   // Another country's version of a question is another question.
   if (topic !== "citizen" && topic !== "usPerson" && topic !== "referred" && elsewhere(field.label, profile)) return;

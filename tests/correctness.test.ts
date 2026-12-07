@@ -246,6 +246,29 @@ test("an empty end date is not 'still studying', and the highest degree is by le
   assert.equal(edited.education[1].current, false);
 });
 
+// A Greenhouse form's employee questions offer "Current Employee", "Current
+// Contractor", "Neither" (and "Former …"): No was tried, matched nothing, and
+// both were left. Its "Does the compensation range stated in the job posting
+// align with your expectations?" (Yes, No) got the saved salary, "USD 100,000".
+test("an employer's 'current or former employee' list takes Neither for No, and a pay question asked Yes or No is answered Yes, not with the salary", () => {
+  const never = applying(person({ neverWorkedForApplyingCompanies: true, salary: { min: 100000, currency: "USD", period: "year" } }), undefined, "Acme");
+  const proposal = (label: string, options: string[] = []) => proposals([field(label, { kind: "combobox", options })], never)[0];
+  const former = proposal("Are you a former employee or contractor at Acme?");
+  assert.equal(former?.value, "No");
+  assert.ok(former?.choices?.includes("Neither"));
+  const current = proposal("Are you currently an employee or contractor at Acme?");
+  assert.equal(current?.value, "No");
+  assert.ok(current?.choices?.includes("Neither"));
+  // Picked from the list as the site has it.
+  assert.equal(pickOption(former!, ["Former Employee", "Former Contractor", "Neither"], (option) => option), "Neither");
+  const pay = "Does the compensation range stated in the job posting align with your expectations for this position?";
+  assert.equal(proposal(pay, ["Yes", "No"])?.value, "Yes");
+  // Its options drawn only once it opens.
+  assert.equal(proposal(pay)?.value, "Yes");
+  // Asked for a figure, the salary is still given.
+  assert.match(String(proposal("What are your salary expectations?")?.value), /100,000/);
+});
+
 test("'worked here before' comes from the work history, and No only with the applicant's say-so", () => {
   const work = [{ organization: "Contoso Electric Company LLC", title: "Intern", startDate: "2023-06", endDate: "2023-08", location: "", details: "" }];
   const who = person({ work });
