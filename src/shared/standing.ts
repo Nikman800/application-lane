@@ -238,6 +238,26 @@ type Answer = Pick<Proposal, "value" | "choices" | "numeric">;
 
 // "Yes" also answers a list that words it as a sentence ("Yes, I am willing
 // to relocate"), as long as exactly the options beginning with it are meant.
+// Whether the employer may use AI to screen the application ("… may use
+// artificial intelligence to match your candidate information to the
+// requirements of the role … you can choose to opt out", Workday): the
+// applicant's saved choice, once for every employer. Unset, it is theirs.
+export function aiScreeningAnswer(field: Field, profile: Profile): Answer | undefined {
+  if (!profile.aiScreening || /^(text|textarea|email|tel|number|url|date)$/.test(field.kind)) return;
+  const label = normalize(field.label);
+  if (!/\b(artificial intelligence|ai)\b/.test(label) || !/\bopt (in|out)\b|\bopt(in|out)\b/.test(label)) return;
+  const wanted = profile.aiScreening === "opt-in" ? /\bopt ?in\b/ : /\bopt ?out\b/;
+  const other = profile.aiScreening === "opt-in" ? /\bopt ?out\b/ : /\bopt ?in\b/;
+  if (field.options.length) {
+    const matching = field.options.filter((option) => wanted.test(normalize(option)) && !other.test(normalize(option)));
+    return matching.length === 1 ? { value: matching[0] } : undefined;
+  }
+  // A list drawn only once it opens: its likely wordings.
+  return profile.aiScreening === "opt-in"
+    ? { value: "Yes, I opt-in", choices: ["Yes, I opt in", "I opt in", "Opt in", "Opt-in"] }
+    : { value: "No, I opt-out", choices: ["No, I opt out", "I opt out", "Opt out", "Opt-out"] };
+}
+
 function yesNo(answer: "Yes" | "No", field: Field): Answer {
   // A list's placeholder ("No Selection") is no way of saying No.
   const worded = field.options.filter((option) => new RegExp(`^${answer}\\b`, "i").test(option.trim()) && normalize(option) !== normalize(answer) && !/^no selection$/.test(normalize(option)));
@@ -399,6 +419,8 @@ export function standingAnswer(field: Field, profile: Profile): Answer | undefin
     const inside = company ? working.some((row) => sameEmployer(row.organization, company) !== "different") : working.length > 0 && profile.neverWorkedForApplyingCompanies !== true;
     return inside ? undefined : { value: option };
   }
+  const screening = aiScreeningAnswer(field, profile);
+  if (screening) return screening;
   if (!topic) return companyFamily(field, profile);
   if (topic === "adult") return ageAnswer(field, profile);
   // Whether the employer's own advertised pay suits the applicant ("Does the

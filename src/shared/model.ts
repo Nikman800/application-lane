@@ -332,6 +332,9 @@ const profileObject = z.object({
   // whether they worked for this employer be answered No when no job in
   // their history is with it. Unset leaves that question to them.
   neverWorkedForApplyingCompanies: z.boolean().optional(),
+  // Whether employers may screen the application with AI, where a form
+  // asks the applicant to opt in or out. Unset leaves that question to them.
+  aiScreening: z.enum(["opt-in", "opt-out"]).optional(),
   // The phone number's country code ("+44"); the number itself is national.
   phoneCountryCode: z.string().max(8).default(""),
   careerStage: z.enum(["student", "new-grad", "experienced", "career-change"]).optional(),
@@ -513,7 +516,7 @@ export type Observation = {
   // that keeps the form apart from the posting, usually the posting.
   referrer?: string;
 };
-export const CONTENT_VERSION = "2026-12-07-ai-step-sees-posting";
+export const CONTENT_VERSION = "2026-12-07-ai-screening-and-opt-extension";
 export type Proposal = {
   fieldId: string;
   value: string;

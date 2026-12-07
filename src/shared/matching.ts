@@ -763,7 +763,12 @@ export function profileAnswer(
       // no extension: that is No, like the rest.
       if (/^if you are\b|\bextension\b|\bstem\b(?! opt\b)/.test(temporaryAsked)) {
         const notApplicable = field.options.find((option) => /^\s*(n\/?a|not applicable)\b/i.test(option));
-        return notApplicable ? { value: notApplicable } : undefined;
+        if (notApplicable) return { value: notApplicable };
+        // Asked outright ("Are you eligible for a 24-month OPT extension
+        // based upon a US degree in STEM?", Workday), it is No: only a
+        // student on F-1 OPT is. Asked "if you are on OPT", a No would read
+        // as an ineligible student's, so it is left.
+        return /^(are|is) you (currently )?eligible\b/.test(temporaryAsked) ? { value: "No" } : undefined;
       }
       if (/^(do|are|have|will|is)\b/.test(temporaryAsked)) return { value: "No" };
     }

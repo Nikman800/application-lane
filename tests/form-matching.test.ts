@@ -2287,6 +2287,11 @@ test("OPT and CPT questions are answered for a citizen and left for anyone else"
   assert.equal(ask("Are you currently in a period of Optional Practical Training (OPT)?", [], citizen), "No");
   // No "N/A" to say it with: a No would read as ineligible.
   assert.equal(ask(extension, ["Yes", "No"], citizen), undefined);
+  // Asked outright, without "if you are on OPT" (Workday): a citizen is not eligible.
+  const outright = "Are you eligible for a 24-month OPT extension based upon a US degree in STEM?";
+  assert.equal(ask(outright, ["Yes", "No"], citizen), "No");
+  assert.equal(ask(outright, [], citizen), "No");
+  assert.equal(ask(outright, ["Yes", "No"], student), undefined);
   assert.equal(ask(temporary, ["Yes", "No"], student), undefined);
   assert.equal(ask(extension, ["Yes", "No", "N/A"], student), undefined);
 });
@@ -3653,4 +3658,19 @@ test("a bare Work Authorization list of statuses offers the citizen's option for
   assert.equal(proposals([field("Work Authorization", { kind: "select", options: ["US Citizen", "H1-B"] })], visa)[0]?.value, undefined, "visa holder");
   // Authorized Yes or No is another question.
   assert.notEqual(proposals([field("Work Authorization", { kind: "radio", options: ["Yes", "No"] })], who)[0]?.value, "US Citizen", "Yes/No");
+});
+
+// Workday: a required list asking whether the employer may use AI to match
+// the application to the role, with a way to opt out; its options are drawn
+// only once it opens. The applicant's saved choice answers it everywhere.
+test("an AI screening opt-in question takes the saved AI screening choice", () => {
+  const label = "As part of the recruiting process, Acme may use artificial intelligence to match your candidate information to the requirements of the role you have applied for. All selection decisions will always be made by a member of the hiring team. As a candidate, you can choose to opt out of the use of artificial intelligence, and this will not negatively impact your application.";
+  const ask = (aiScreening: "opt-in" | "opt-out" | undefined, options: string[] = []) =>
+    proposals([field(label, { kind: "combobox", options })], profileSchema.parse({ ...profile, aiScreening }))[0];
+  assert.equal(ask("opt-in")?.value, "Yes, I opt-in");
+  assert.equal(ask("opt-out")?.value, "No, I opt-out");
+  assert.equal(ask("opt-out", ["Yes, I opt-in", "No, I opt-out"])?.value, "No, I opt-out");
+  assert.equal(ask("opt-in", ["Yes, I opt-in", "No, I opt-out"])?.value, "Yes, I opt-in");
+  // Not saved: theirs to answer.
+  assert.equal(ask(undefined), undefined);
 });

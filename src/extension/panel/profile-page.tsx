@@ -223,6 +223,17 @@ export function ProfilePage({ panel }: { panel: PanelState }) {
               answered Yes only when your work history names the employer, and otherwise left for you.)
             </label>
             <label>
+              When an employer asks whether it may screen your application with AI
+              <select
+                value={profile.aiScreening || ""}
+                onChange={(e) => edit("aiScreening", (e.target.value || undefined) as typeof profile.aiScreening)}
+              >
+                <option value="">Leave it for me to answer</option>
+                <option value="opt-in">Opt in</option>
+                <option value="opt-out">Opt out</option>
+              </select>
+            </label>
+            <label>
               Skills (one per line)
               <textarea
                 rows={5}
