@@ -149,9 +149,12 @@ export function inspect(): Observation {
         // its own. SuccessFactors' resume parser put "UNSPECIFIED" over
         // the profile's company, its own title and the 1st and the 30th for dates, and
         // they were kept as the applicant's (Fabrikam).
-        // An empty one too: Oracle Recruiting Cloud redrew a GPA list read
-        // empty as a new element holding "NA", kept as the applicant's.
+        // An empty one too, when what the site put there says nothing
+        // ("NA", "Select"): Oracle Recruiting Cloud redrew a GPA list read
+        // empty as a new element holding "NA", kept as the applicant's. A
+        // real value a site supplies to an empty field is kept as before.
         previous &&
+        (previous.last || /^\s*(n\/?a|none|not applicable|select( one| an option)?|choose( one)?|-+)\s*$/i.test(current)) &&
         previous.element !== element &&
         previous.last !== current &&
         !writePending(previous) &&
