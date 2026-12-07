@@ -513,7 +513,7 @@ export type Observation = {
   // that keeps the form apart from the posting, usually the posting.
   referrer?: string;
 };
-export const CONTENT_VERSION = "2026-12-06-neither-and-pay-range";
+export const CONTENT_VERSION = "2026-12-06-shortcut-chords-and-pause-report";
 export type Proposal = {
   fieldId: string;
   value: string;
@@ -1100,6 +1100,8 @@ export type IssueCategory =
   | "fill-failure"
   | "upload"
   | "tab-matching"
+  // The fill paused, said the applicant had interacted, and they had not.
+  | "unexpected-pause"
   | "other";
 export type IssueFrame = {
   url: string;

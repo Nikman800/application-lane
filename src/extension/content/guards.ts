@@ -58,6 +58,15 @@ export function human(event: Event) {
   // Win+Shift+S for a screenshot, landing on the question the fill had
   // focused, paused a Workday fill as their edit (report 45c45d09).
   if (event.isTrusted && event.type === "keydown" && /^(Shift|Control|Alt|Meta|OS|AltGraph|CapsLock|Fn)$/.test((event as KeyboardEvent).key)) return;
+  // Nor does a key held with Alt, Ctrl or Meta, a shortcut: the panel's
+  // Alt+Shift+L, pressed while Chrome had no shortcut bound, reached the
+  // Yes/No question the fill had focused and paused it (report 0cc7d58f).
+  // An edit one makes (a paste, a cut) still arrives as its input event;
+  // AltGraph typing on some layouts reports Ctrl and Alt both, and types.
+  if (event.isTrusted && event.type === "keydown") {
+    const key = event as KeyboardEvent;
+    if ((key.altKey || key.ctrlKey || key.metaKey) && !key.getModifierState("AltGraph")) return;
+  }
   if (event.isTrusted && ["pointerdown", "keydown", "touchstart"].includes(event.type)) {
     cs.applicantGesture = performance.now();
     // Only a control that takes typing keeps their attention: a click on

@@ -6940,6 +6940,34 @@ test("Shift or Meta pressed alone on a focused field does not pause the applicat
   await page.close();
 });
 
+// The panel's shortcut, Alt+Shift+L, pressed while Chrome had no shortcut
+// bound reached the page: on the Yes/No question the fill had just pressed
+// (Workday) it read as "a key press on" the question and paused the fill. A
+// key held with Alt, Ctrl or Meta types nothing; a paste it makes still
+// arrives as an input, and a plain key still pauses.
+test("a shortcut chord on a focused field does not pause the application, a typed key does", async () => {
+  await context.route(`${origin}/shortcut-chord`, (route) =>
+    route.fulfill({ contentType: "text/html", body: '<!doctype html><title>Engineer | Acme</title><form><label>First Name<input name="first"></label><label>Portfolio note<input id="note" name="note"></label></form>' }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${origin}/shortcut-chord`);
+  await panel.bringToFront();
+  await enqueue([page]);
+  const app = async () => (await state()).applications.find((one: { url: string }) => one.url === page.url());
+  await expect.poll(async () => (await app())?.status, { timeout: 30000 }).toMatch(/awaiting-user|ready/);
+  await page.bringToFront();
+  await page.locator("#note").focus();
+  await page.keyboard.press("Alt+Shift+L");
+  await page.keyboard.press("Alt+Shift+F");
+  await page.keyboard.press("Control+Shift+K");
+  await page.waitForTimeout(800);
+  expect((await app())?.note || "").not.toMatch(/You interacted/);
+  expect((await app())?.status).not.toBe("paused");
+  await page.keyboard.press("x");
+  await expect.poll(async () => (await app())?.note || "", { timeout: 10000 }).toMatch(/You interacted with this application/);
+  await page.close();
+});
+
 test("a combobox that opens on focus and lists plain-button options is chosen from, searching once only when its list lacks the answer", async () => {
   // C3 AI's own form over Greenhouse (046094a1bc36): a press does not open
   // the list, options are <button type="button" role="option">, and the school
@@ -22571,6 +22599,32 @@ test("an application's documents are asked for before its first step is typed", 
   const app = (await state()).applications[0];
   const job = await ui({ type: "API", path: `/v1/jobs/${app.jobId || app.documentJobId}` });
   expect(job.createdAt).toBeLessThan(firstWrite);
+});
+
+// A fill paused as "You interacted with this application" when the
+// applicant had not (report 0cc7d58f): the report had no choice saying so,
+// and the applicant pasted the pause's words in by hand under Other.
+test("a report on an application paused as the applicant's doing offers and picks 'Paused without my input'", async () => {
+  await context.route(`${origin}/paused-report`, (route) =>
+    route.fulfill({ contentType: "text/html", body: `<!doctype html><title>Engineer</title><main><h1>Engineer</h1><form><label>First name<input name="firstName" required></label><label>Portfolio note<input id="note" name="note"></label></form></main>` }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${origin}/paused-report`);
+  await panel.bringToFront();
+  await enqueue([page]);
+  await expect.poll(async () => (await state()).applications[0]?.status, { timeout: 40_000 }).toMatch(/ready|awaiting-user/);
+  await page.bringToFront();
+  await page.locator("#note").focus();
+  await page.keyboard.press("x");
+  await expect.poll(async () => (await state()).applications[0]?.note || "", { timeout: 10_000 }).toMatch(/^You interacted with this application/);
+  await panel.bringToFront();
+  await panel.getByRole("button", { name: "Report issue" }).first().click();
+  const dialog = panel.getByRole("dialog", { name: "Report an extension issue" });
+  await expect(dialog.getByLabel("What went wrong?")).toHaveValue("unexpected-pause");
+  await expect(dialog.getByLabel("What went wrong?").locator("option:checked")).toHaveText("Paused without my input");
+  await expect(dialog.getByLabel("What were you doing?")).toHaveValue(/^You interacted with this application/);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.close();
 });
 
 // A screenshot pasted into the report's note (Ctrl+V) is saved with it

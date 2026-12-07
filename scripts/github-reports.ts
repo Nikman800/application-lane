@@ -126,7 +126,7 @@ const reportSchema = z
   .object({
     id: z.string().uuid(),
     createdAt: z.number().int().nonnegative(),
-    category: z.enum(["wrong-value", "field-not-detected", "fill-failure", "upload", "tab-matching", "other"]),
+    category: z.enum(["wrong-value", "field-not-detected", "fill-failure", "upload", "tab-matching", "unexpected-pause", "other"]),
     note: z.string().max(4000),
     applicationId: z.string().uuid().optional(),
     application: z.record(z.unknown()).optional(),

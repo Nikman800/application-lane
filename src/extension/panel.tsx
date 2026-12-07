@@ -631,6 +631,17 @@ function usePanel() {
       void chrome.runtime.sendMessage({ type: "REPORT_OPEN", open: false }).catch(() => { /* the background may be gone: nothing to tell */ });
     };
   }, [issueTarget]);
+  // A report on an application the fill paused as the applicant's doing
+  // ("You interacted with this application (a key press on …)") is most
+  // often that they had not: the choice is made, and the pause's own words
+  // put in the note when it is empty.
+  useEffect(() => {
+    if (!issueTarget?.applicationId) return;
+    const app = queue?.applications.find((one) => one.id === issueTarget.applicationId);
+    if (app?.status !== "paused" || !/^You interacted with this application/.test(app.note || "")) return;
+    setIssueCategory("unexpected-pause");
+    setIssueNote((current) => current.trim() ? current : `${app.note}\n`);
+  }, [issueTarget?.applicationId]);
   // The report being written is kept in the extension's storage, so a reload
   // (which reopens the panel) or closing the dialog does not lose it: the
   // applicant lost a typed note to a reload once. Cleared when captured.
@@ -1350,6 +1361,7 @@ function App() {
                 <option value="fill-failure">Could not fill</option>
                 <option value="upload">Document upload</option>
                 <option value="tab-matching">Tab matching</option>
+                <option value="unexpected-pause">Paused without my input</option>
                 <option value="other">Other</option>
               </select>
             </label>
