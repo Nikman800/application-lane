@@ -23849,6 +23849,8 @@ for (const level of [
               : { fieldId: candidate.id, skip: "Not in the saved details." }
             : /convicted/i.test(candidate.label)
               ? { fieldId: candidate.id, value: "No", sourceIds: [saved ? "legal.criminal" : "education.1"] }
+              : /basic requirements/i.test(candidate.label)
+                ? { fieldId: candidate.id, skip: "The posting asks for a skill the saved details do not show." }
               : { fieldId: candidate.id, skip: "Not in the saved details." };
       });
       res.writeHead(200, { "Content-Type": "application/json" });
@@ -23880,6 +23882,7 @@ for (const level of [
             <label for="explain">If you have been convicted of a felony, please explain</label><textarea id="explain"></textarea>
             <label for="essay">Describe a project</label><textarea id="essay"></textarea>
             <label for="minor">Minor</label><input id="minor">
+            <label for="basic">Do you meet the basic requirements of this posting?</label><select id="basic" required><option value="">Choose</option><option>Yes</option><option>No</option></select>
             <button type="submit">Submit application</button></form></main>`,
         }),
       );
@@ -23901,6 +23904,11 @@ for (const level of [
         // or University": filled, and still listed as optional).
         await expect(page.locator("#minor")).toHaveValue("Mathematics", { timeout: 30000 });
         await expect.poll(async () => (await app()).missing.filter((item: string) => item === "Optional unanswered: Minor")).toEqual([]);
+        // What the AI step left, with its reason: the panel says it under the
+        // question instead of "Your profile has no answer for it yet" (Workday).
+        await expect.poll(async () => (await app()).missing.join(" | "), { timeout: 30000 }).toContain(
+          'Left "Do you meet the basic requirements of this posting?" for you: AI read your saved details and left it: The posting asks for a skill',
+        );
         const left = async () => (await app()).missing.filter((item: string) => item.startsWith("Legal or eligibility question left for you"));
         if (level.legalDetails) {
           // The applicant's own saved words answer both, at the default setting.
@@ -24063,9 +24071,14 @@ test("with AI filling automatically, trying it again is offered only when someth
     await page.bringToFront();
     const review = panel.getByRole("region", { name: "AI review for unfilled fields", exact: true });
     // The one it skipped had no saved source: asking again would find none.
-    await expect(review.getByText("Years Completed", { exact: true })).toBeVisible();
-    await expect(review.getByText(/AI already looked at these/)).toBeVisible();
-    await expect(review.getByRole("button", { name: /Try AI again|Ask AI for suggestions/ })).toHaveCount(0);
+    // It is listed once, under Needs you, with the AI step's reason; no
+    // second list repeats it (the applicant).
+    const needs = panel.getByRole("region", { name: "Current browser tab" }).locator("details.app-problems");
+    await needs.locator(":scope > summary").click();
+    await expect(needs.getByText("AI read your saved details and left it: Not in the saved details.")).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Scan remaining fields" })).toBeVisible();
+    await expect(review).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: /Try AI again|Ask AI for suggestions/ })).toHaveCount(0);
     // A changed profile might answer it.
     const saved = await ui({ type: "API", path: "/v1/profile" });
     await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...saved, location: "Phoenix, Arizona" } });

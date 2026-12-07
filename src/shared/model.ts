@@ -516,7 +516,7 @@ export type Observation = {
   // that keeps the form apart from the posting, usually the posting.
   referrer?: string;
 };
-export const CONTENT_VERSION = "2026-12-07-site-placeholder-redraw";
+export const CONTENT_VERSION = "2026-12-07-ai-left-reasons-in-needs-you";
 export type Proposal = {
   fieldId: string;
   value: string;

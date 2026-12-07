@@ -593,6 +593,17 @@ export async function assist(app: Application, tabId: number) {
         const note = `Legal or eligibility question left for you: ${draft.label}`.slice(0, 350);
         if (!app.missing.includes(note)) app.missing.push(note);
       }
+      // Why the AI step left a field: said under its question, not "Your
+      // profile has no answer for it yet", which told the applicant nothing
+      // after the step had read the posting and their details (Workday's
+      // "Do you have at least the basic job requirements…?").
+      for (const draft of (job.fieldDrafts || []).filter((candidate) => !candidate.value?.trim() && candidate.skipReason?.trim() &&
+          !(candidate.question && answeredQuestions.has(candidate.question)) && !legalQuestion(`${candidate.question || ""} ${candidate.label}`))) {
+        const label = draft.label.replace(/\s+/g, " ").trim();
+        const note = `Left "${label.length > 150 ? `${label.slice(0, 150)}…` : label}" for you: AI read your saved details and left it: ${draft.skipReason!.trim()}`.slice(0, 500);
+        app.missing = app.missing.filter((item) => !(item.startsWith(`Left "${label.slice(0, 40)}`) && item.includes("AI read your saved details")));
+        app.missing.push(note);
+      }
       const answers = (job.fieldDrafts || [])
         .filter((draft) => draft.value?.trim())
         .filter((draft) => {

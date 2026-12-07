@@ -262,6 +262,20 @@ export function FieldFallback({
       )
     );
   });
+  // The automatic AI step already looked and left these: "Needs you" lists
+  // each with its reason, so a second list of the same questions under
+  // another heading only repeated it (the applicant, 2026-12-07). What is
+  // left here is a way to look again.
+  if (autoFill && !session && !drafting && !askAgain && !error) {
+    return (
+      <div className="context-actions field-fallback-actions" aria-label="AI review for unfilled fields">
+        <button className="text-button" disabled={blocked} onClick={() => void action(scan)}>
+          Scan remaining fields
+        </button>
+        {prerequisite && <p>{prerequisite}</p>}
+      </div>
+    );
+  }
   return (
     <section
       className="field-fallback"
