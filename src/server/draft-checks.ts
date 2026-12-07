@@ -123,9 +123,20 @@ export function tidyProse(text: string): string {
 // A field's id may differ between fills of the same page; its question not.
 // A key for what an application's documents are made from. Every saved
 // answer bumps the profile's revision, and none of them is in a document.
+// The answer bank's choices: they answer form questions, and no resume or
+// cover letter is written from them. Setting the AI-screening choice in
+// Profile started a held application's documents over (Workday).
+const ANSWER_BANK = [
+  "aiScreening", "neverWorkedForApplyingCompanies", "willingToRelocate", "age18OrOlder", "dateOfBirth",
+  "workAuthorization", "citizenships", "gender", "ethnicity", "hispanic", "veteranStatus", "disabilityStatus",
+  "transgender", "sexualOrientation", "pronouns", "salary", "availableFrom", "workArrangements",
+  "availableFullTime", "legal", "internshipCount", "phoneDeviceType",
+] as const;
 export function documentsKey(profile: Profile): string {
   const { revision: _revision, answers: _answers, ...rest } = profile;
-  return createHash("sha256").update(JSON.stringify(rest)).digest("hex");
+  const kept: Record<string, unknown> = { ...rest };
+  for (const key of ANSWER_BANK) delete kept[key];
+  return createHash("sha256").update(JSON.stringify(kept)).digest("hex");
 }
 export function questionKey(field: Field) {
   // Keyed by the question the writer was asked (writerLabel): a split start

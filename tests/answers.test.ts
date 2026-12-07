@@ -2258,3 +2258,14 @@ test("AI structured-field suggestions see the job posting a requirements questio
   assert.equal(input.job.title, "Software Engineering Intern");
   assert.equal(input.sources.some((source: { id: string }) => source.id === "job"), false, "the posting is context, not a saved source");
 });
+
+// Workday: setting the AI-screening choice in Profile while an application
+// was held started its resume and cover letter over, though no document is
+// written from the answer bank.
+test("an answer-bank choice keeps the documents; a change they are written from does not", async () => {
+  const { documentsKey } = await import("../src/server/draft-checks");
+  const base = profileSchema.parse(profile);
+  assert.equal(documentsKey(profileSchema.parse({ ...profile, aiScreening: "opt-in" })), documentsKey(base));
+  assert.equal(documentsKey(profileSchema.parse({ ...profile, willingToRelocate: "Yes" })), documentsKey(base));
+  assert.notEqual(documentsKey(profileSchema.parse({ ...profile, skills: ["Rust"] })), documentsKey(base));
+});
