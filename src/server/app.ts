@@ -15,7 +15,7 @@ import { devToolsEnabled } from "../shared/dev-tools";
 import { Store, atomicJSON, type Config } from "./store";
 import { cleanReport, ReportNotClean } from "./clean-report";
 import { attachLive } from "./live";
-import { knownOpenings as knownFrom, profileTargets, searchJobs, searchSettingsSchema, stageDefaults, isTracked, type KnownOpening } from "./job-search";
+import { knownOpenings as knownFrom, orderListings, profileTargets, searchJobs, searchSettingsSchema, stageDefaults, isTracked, type KnownOpening } from "./job-search";
 import { checkSites, type SiteCheck } from "./site-check";
 import { classify, fillHistory, greenhouseJob, readGreenhouse, siteGaps, type Preview, type QueuedApplication } from "./form-preview";
 import type { Field } from "../shared/model";
@@ -772,6 +772,10 @@ export async function createApp(
         if (saved?.listings) {
           const known = await knownOpenings();
           saved.listings = await withSites(saved.listings.map(({ tracked: _, ...listing }) => (isTracked(listing, known) ? { ...listing, tracked: true } : listing)));
+          // In the order chosen now, which may have changed since the search.
+          const { order, seed } = searchSettingsSchema.parse(await readSearchSettings());
+          saved.listings = orderListings(saved.listings, order, seed);
+          Object.assign(saved, { order });
         }
         return send(res, 200, saved);
       }
@@ -784,7 +788,7 @@ export async function createApp(
         result.listings = await withSites(result.listings);
         await mkdir(searchDir, { recursive: true });
         await atomicJSON(searchResultsPath, result);
-        return send(res, 200, result);
+        return send(res, 200, { ...result, listings: orderListings(result.listings, settings.order, settings.seed), order: settings.order });
       }
       // The extension's queue as it last sent it, and links waiting for it
       // to track, both for the command line (scripts/lane.ts).

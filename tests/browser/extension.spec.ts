@@ -5551,6 +5551,34 @@ test("the dashboard's Find jobs shows a search run from the command line without
   await expect(panel.getByRole("region", { name: "Openings found" })).toContainText("Contoso — Data Engineer, New Grad", { timeout: 5_000 });
 });
 
+// Best match listed one company's openings together, so the applicant
+// queued several at one company and site; spread out lists another each row.
+test("the dashboard's Find jobs lists openings spread out across companies when asked", async () => {
+  await mkdir(join(backendDirectory, "search", "cache"), { recursive: true });
+  const posted = Date.now() / 1000 - 86_400;
+  await writeFile(join(backendDirectory, "search", "cache", "simplify-new-grad.json"), JSON.stringify([
+    { id: "1", title: "Software Engineer I", company_name: "Acme", locations: ["Phoenix, AZ"], url: `${origin}/acme-1`, date_posted: posted, active: true, is_visible: true },
+    { id: "2", title: "Software Engineer II", company_name: "Acme", locations: ["Phoenix, AZ"], url: `${origin}/acme-2`, date_posted: posted - 3600, active: true, is_visible: true },
+    { id: "3", title: "Software Engineer", company_name: "Contoso", locations: ["Phoenix, AZ"], url: "https://contoso.example.test/jobs/3", date_posted: posted - 7200, active: true, is_visible: true },
+  ]));
+  await showDashboard("jobs");
+  const form = panel.getByRole("region", { name: "What to look for" });
+  await form.getByLabel("Roles, one per line").fill("software engineer");
+  await form.getByLabel("Also look for what my profile suggests").uncheck();
+  await form.getByRole("button", { name: "Search" }).click();
+  const openings = panel.getByRole("region", { name: "Openings found" });
+  await expect(openings).toContainText("3 openings");
+  const companies = () => openings.locator(".history-row strong").allTextContents();
+  await expect.poll(async () => (await companies()).map((text) => text.split(" — ")[0])).toEqual(["Acme", "Acme", "Contoso"]);
+  await expect(openings.getByLabel("Order")).toBeVisible({ timeout: 5_000 });
+  await openings.getByLabel("Order").selectOption("spread");
+  await expect.poll(async () => (await companies()).map((text) => text.split(" — ")[0])).toEqual(["Acme", "Contoso", "Acme"]);
+  // Kept for the next visit, and for the terminal.
+  await showDashboard("jobs");
+  await expect(panel.getByRole("region", { name: "Openings found" }).getByLabel("Order")).toHaveValue("spread");
+  await panel.getByRole("region", { name: "Openings found" }).getByLabel("Order").selectOption("best");
+});
+
 test("trusted pointer and key activity pauses without locking an unchanged field", async () => {
   const page = await context.newPage();
   await page.goto(`${origin}/unchanged-interaction`);

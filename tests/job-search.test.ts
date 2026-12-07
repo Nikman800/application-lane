@@ -4,7 +4,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { profileSchema } from "../src/shared/model";
-import { boardFor, isTracked, knownOpenings, openingKey, profileTargets, schoolOnly, searchJobs, searchSettingsSchema } from "../src/server/job-search";
+import { boardFor, isTracked, knownOpenings, openingKey, orderListings, profileTargets, schoolOnly, searchJobs, searchSettingsSchema } from "../src/server/job-search";
 import { sameOpening, workdayOpening } from "../src/shared/matching";
 
 const day = 86_400_000;
@@ -89,6 +89,31 @@ test("a job posted on two of an employer's boards is listed once", async () => {
   const settings = searchSettingsSchema.parse({ roles: ["software developer"], locations: ["Arizona"], fromProfile: false });
   const result = await searchJobs(settings, profile, { cacheDir, fetcher: twice, now });
   assert.deepEqual(result.listings.map((listing) => listing.url.replace(/.*_/, "")).sort(), ["1216528", "1216999"]);
+});
+
+// Best match put five openings at one company, or on one site, at the top:
+// queueing the first few opened them all there. Spread out lists a
+// different company and site each row while it can; shuffled is one order
+// for one seed, in the terminal and the browser alike.
+test("openings are listed best match first, spread out across companies and sites, or shuffled", () => {
+  const opening = (company: string, ats: string, score: number) => ({ company, url: `https://${company.toLowerCase()}.example.test/${score}`, score, site: { ats } });
+  const listings = [
+    opening("Acme", "Workday", 100), opening("Acme", "Workday", 99), opening("Acme", "Workday", 98),
+    opening("Contoso", "Workday", 97), opening("Beta", "Greenhouse", 96), opening("Gamma", "Lever", 95),
+  ];
+  const label = (rows: typeof listings) => rows.map((row) => `${row.company}:${row.score}`);
+  assert.deepEqual(label(orderListings(listings, "best", 0)), ["Acme:100", "Acme:99", "Acme:98", "Contoso:97", "Beta:96", "Gamma:95"]);
+  const spread = orderListings(listings, "spread", 0);
+  assert.deepEqual(label(spread), ["Acme:100", "Beta:96", "Contoso:97", "Gamma:95", "Acme:99", "Acme:98"]);
+  // No two in a row share a company or site while another is left.
+  for (let index = 1; index < 4; index++) {
+    assert.notEqual(spread[index].company, spread[index - 1].company);
+    assert.notEqual(spread[index].site.ats, spread[index - 1].site.ats);
+  }
+  const shuffled = orderListings(listings, "shuffle", 7);
+  assert.deepEqual(label(orderListings(listings, "shuffle", 7)), label(shuffled));
+  assert.notDeepEqual(label(orderListings(listings, "shuffle", 8)), label(shuffled));
+  assert.deepEqual(label(shuffled).sort(), label(listings).sort());
 });
 
 test("a search from the profile uses its roles and the saved willingness to relocate", async () => {

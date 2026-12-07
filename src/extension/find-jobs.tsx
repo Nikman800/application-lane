@@ -24,7 +24,16 @@ type Settings = {
   companies: string[];
   postedWithinDays: number;
   limit: number;
+  order: Order;
+  seed: number;
 };
+// How the openings are listed (orderListings in src/server/job-search.ts).
+type Order = "best" | "spread" | "shuffle";
+const orders: { value: Order; label: string }[] = [
+  { value: "best", label: "Best match" },
+  { value: "spread", label: "Spread out (a different company and site each row)" },
+  { value: "shuffle", label: "Shuffled" },
+];
 type Listing = {
   id: string;
   title: string;
@@ -140,6 +149,14 @@ export function FindJobs({ onState }: { onState: (state: QueueState) => void }) 
       setResult((shown) => shown && { ...shown, listings: shown.listings.map((item) => (item.id === listing.id ? { ...item, tracked: true } : item)) });
       setNotice(`Tracking ${listing.company} — ${listing.title}. It opened in a background tab.`);
     });
+  // Another order, kept with the settings so the terminal lists the same;
+  // choosing Shuffled, or Shuffle again, deals a new order.
+  const reorder = (order: Order) =>
+    work(async () => {
+      const saved = await api<{ settings: Settings }>("/v1/search/settings", "PUT", { ...settings, order, seed: order === "shuffle" ? Math.floor(Math.random() * 2 ** 31) : settings.seed });
+      setSettings(saved.settings);
+      setResult(await api<Result>("/v1/search"));
+    });
   const toggle = (key: keyof Settings["sources"]) => setSettings({ ...settings, sources: { ...settings.sources, [key]: !settings.sources[key] } });
   return (
     <>
@@ -213,6 +230,17 @@ export function FindJobs({ onState }: { onState: (state: QueueState) => void }) 
           <p className="help">
             {result.sources.map((source) => `${source.id}: ${source.error ? source.error : `${source.count} open`}`).join(" · ")}
           </p>
+          <div className="row">
+            <label>
+              Order{" "}
+              <select value={settings.order} disabled={busy} onChange={(event) => void reorder(event.target.value as Order)}>
+                {orders.map((order) => <option key={order.value} value={order.value}>{order.label}</option>)}
+              </select>
+            </label>
+            {settings.order === "shuffle" && (
+              <button className="secondary" type="button" disabled={busy} onClick={() => void reorder("shuffle")}>Shuffle again</button>
+            )}
+          </div>
           {result.listings.map((listing) => (
             <div className="history-row" key={listing.id}>
               <span>

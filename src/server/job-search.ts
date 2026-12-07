@@ -167,6 +167,11 @@ export const searchSettingsSchema = z.object({
   companies: z.array(z.string().trim().min(1).max(300)).max(200).default([]),
   postedWithinDays: z.number().int().min(1).max(365).default(30),
   limit: z.number().int().min(10).max(500).default(100),
+  // How the openings are listed (orderListings): best match first; spread
+  // out, so no two in a row share a company or application site; or
+  // shuffled, by `seed` (a new seed shuffles again).
+  order: z.enum(["best", "spread", "shuffle"]).default("best"),
+  seed: z.number().int().nonnegative().default(0),
 });
 export type SearchSettings = z.infer<typeof searchSettingsSchema>;
 
@@ -186,6 +191,53 @@ export function stageDefaults(profile: Pick<Profile, "careerStage">): Partial<Se
     default:
       return {};
   }
+}
+
+// The order openings are listed in, the same in the terminal and the
+// browser. Spread out and shuffled let the applicant queue several openings
+// at different companies and sites from the top of the list, instead of
+// five at one company, or on one site, whose fills can get in each other's
+// way (two fills on one UltiPro board ended each other's sign-in).
+export function orderListings<T extends { company: string; url: string; score?: number; site?: { ats?: string } }>(
+  listings: T[],
+  order: SearchSettings["order"],
+  seed: number,
+): T[] {
+  const best = [...listings].sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+  if (order === "best") return best;
+  if (order === "shuffle") {
+    // A seeded shuffle (mulberry32): one seed is one order everywhere.
+    let state = seed >>> 0;
+    const random = () => {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = state;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const shuffled = [...listings];
+    for (let index = shuffled.length - 1; index > 0; index--) {
+      const other = Math.floor(random() * (index + 1));
+      [shuffled[index], shuffled[other]] = [shuffled[other], shuffled[index]];
+    }
+    return shuffled;
+  }
+  // Spread out: the best remaining opening whose company is none of the last
+  // few listed and whose site is not the one just listed; failing that, one
+  // of another company; failing that, the best remaining.
+  const company = (listing: T) => normalize(listing.company);
+  const site = (listing: T) => listing.site?.ats || host(listing.url);
+  const remaining = best;
+  const spread: T[] = [];
+  while (remaining.length) {
+    const recent = spread.slice(-4).map(company);
+    const last = spread.at(-1);
+    let index = remaining.findIndex((listing) => !recent.includes(company(listing)) && (!last || site(listing) !== site(last)));
+    if (index < 0) index = remaining.findIndex((listing) => !last || company(listing) !== company(last));
+    if (index < 0) index = 0;
+    spread.push(...remaining.splice(index, 1));
+  }
+  return spread;
 }
 
 export type Listing = {

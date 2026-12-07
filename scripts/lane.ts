@@ -309,7 +309,7 @@ async function submitStep() {
 // Finding jobs (src/server/job-search.ts): the saved settings, with these
 // for one search; the openings, numbered for lane search add.
 type Listing = { id: string; title: string; company: string; locations: string[]; url: string; postedAt?: number; source: string; matched: string[]; tracked?: boolean };
-type SearchResult = { at: number; roles: string[]; locations: string[]; country: string; listings: Listing[]; sources: { id: string; count: number; error?: string }[] };
+type SearchResult = { at: number; order?: string; roles: string[]; locations: string[]; country: string; listings: Listing[]; sources: { id: string; count: number; error?: string }[] };
 const listingLine = (listing: Listing) => openingLine(listing, ago);
 async function search() {
   // lane search add 1 4 7: queue openings from the latest search.
@@ -480,7 +480,7 @@ async function ui() {
       detail.push(fit(listing.url, width));
       detail.push(fit(`${listing.source} · for ${listing.matched.join(" in ")}${listing.postedAt ? ` · posted ${ago(listing.postedAt)}` : ""}`, width));
       detail.push(fit(listing.locations.join("; "), width));
-      if (found) detail.push(fit(`searched ${ago(found.at)} for ${found.roles.join(", ")}`, width));
+      if (found) detail.push(fit(`searched ${ago(found.at)} for ${found.roles.join(", ")}${found.order === "spread" ? " · spread out" : found.order === "shuffle" ? " · shuffled" : ""}`, width));
     } else if (list[row]) {
       const app = list[row] as QueueSummaryItem;
       detail.push(colors.info(fit(app.url, width)));
@@ -538,7 +538,7 @@ async function ui() {
       typing !== undefined
         ? "paste or type links, Enter to queue, Esc to cancel"
         : searching()
-          ? "←/→ tabs · ↑/↓ select · a queue this opening · / search again · q quit"
+          ? "←/→ tabs · ↑/↓ select · a queue this opening · o order · / search again · q quit"
           : "←/→ tabs · ↑/↓ select · f fill this step · n next · S submit · s switch to its tab · m mark submitted · x abandon · a add links · r refresh · q quit",
       width,
       "\x1b[2m",
@@ -657,6 +657,15 @@ async function ui() {
       searchingNow = true;
       found = await api<SearchResult>("/v1/search", "POST", {}).catch((error) => ((message = error.message), found)).finally(() => (searchingNow = false));
       if (message === "Searching…") message = `${found?.listings.length ?? 0} openings.`;
+      row = 0;
+    } else if (k === "o" && searching()) {
+      // Best match → spread out → shuffled (a new deal each time) → best
+      // match, kept with the settings so the browser lists the same.
+      const { settings } = await api<{ settings: { order?: string; seed?: number } & Record<string, unknown> }>("/v1/search/settings");
+      const order = ({ best: "spread", spread: "shuffle", shuffle: "best" } as Record<string, string>)[settings.order || "best"] || "best";
+      await api("/v1/search/settings", "PUT", { ...settings, order, seed: order === "shuffle" ? Math.floor(Math.random() * 2 ** 31) : settings.seed });
+      found = await api<SearchResult | null>("/v1/search").catch(() => found);
+      message = { best: "Best match first.", spread: "Spread out: a different company and site each row.", shuffle: "Shuffled." }[order] || "";
       row = 0;
     } else if (k === "a" && searching() && list[row]) {
       const listing = list[row] as Listing;
