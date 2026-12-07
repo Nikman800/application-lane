@@ -2215,3 +2215,46 @@ test("a list that appends the place's US state code to a name is picked for the 
   assert.equal(pickOption({ value: "Acme University" }, ["Acme University QQ"], (o) => o), undefined);
   assert.equal(rankOption({ value: "Penn State" }, "Penn State PA"), 40.2);
 });
+
+test("AI structured-field suggestions see the job posting a requirements question is about", async (t) => {
+  let sent: any;
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk);
+    sent = JSON.parse(Buffer.concat(chunks).toString());
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ suggestions: [{ fieldId: "q1", skip: "fixture" }] }) } }] }));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const config = configSchema.parse({
+    postingLookup: false,
+    token: "fallback-token-".repeat(4),
+    model: "fallback-fixture",
+    endpoint: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`,
+  });
+  // Workday's application questions: one asks about the posting's own requirements.
+  const fields = [
+    field("Do you have at least the basic job requirements listed for this position on the posted job description?", {
+      id: "basic", kind: "combobox", section: "Application Questions", options: ["Yes", "No"],
+    }),
+  ];
+  await writeFieldFallback(
+    config,
+    {
+      ...request(fields),
+      title: "Software Engineering Intern",
+      company: "Acme",
+      description: "Basic qualifications: pursuing a degree in Computer Science.",
+      purpose: "field-fallback",
+      fallbackReasons: [{ fieldId: "basic", reason: "Normal fill could not match this field." }],
+    },
+    profile,
+    new AbortController().signal,
+  );
+  const input = JSON.parse(sent.messages[1].content);
+  assert.match(input.job?.description || "", /Basic qualifications: pursuing a degree/);
+  assert.equal(input.job.title, "Software Engineering Intern");
+  assert.equal(input.sources.some((source: { id: string }) => source.id === "job"), false, "the posting is context, not a saved source");
+});

@@ -501,8 +501,14 @@ export class GenerationQueue {
       await this.store.save();
       if (request.purpose === "field-fallback") {
         // Use the saved override selected by the same titles as Fill.
+        // The posting read for this application's documents says what the
+        // role requires; a question about it ("Do you meet the basic
+        // requirements?") cannot be answered without it.
+        const known = this.postings.get(request.applicationId);
         const result = await this.fieldFallback(
-          request,
+          !request.description.trim() && known
+            ? { ...request, description: [known.title, known.company, known.location, "", known.description].filter((line) => line !== undefined).join("\n").slice(0, 25000) }
+            : request,
           forRole(profile, request.roleTitle || request.title),
           controller.signal,
         );

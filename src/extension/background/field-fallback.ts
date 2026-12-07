@@ -209,7 +209,7 @@ export async function draftFieldFallback(
     title: app.title,
     roleTitle,
     company: app.company,
-    description: "",
+    description: [app.sourceDescription || "", ...captured.frames.map((frame) => frame.observation.description)].join("\n").slice(0, 25000),
     fields,
     questionIds: selected.map((problem) => problem.fieldId),
     fallbackReasons: selected.map((problem) => ({

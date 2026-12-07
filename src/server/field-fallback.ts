@@ -32,6 +32,7 @@ Rules:
 - A legal or eligibility question (criminal record, clearance, agreements, dismissals, relatives, screening) is answered only from a "Legal and eligibility" source that covers it. For a box that asks for an explanation only if something applies, and the source says nothing applies, answer "N/A".
 - A field with "question" is one box of that question, and its label is one of the choices. Suggest "Yes" for it only when a source says this choice is the applicant's answer to that question as asked; a choice that is true of them in some other sense is skipped. Never tick a box to say none apply.
 - A field with "row" belongs to one entry of a repeated section, a school or a job, and "row" lists what that entry already shows. Answer it only from the saved education or work entry that is the same one (by its name, dates or title), as true of that entry alone: whether one school is still attended says nothing about another. Skip it when no saved entry matches the row.
+- "job", when supplied, is the employer's posting: it says which role this is and what it requires, and it is never a source. A question about this role (whether the applicant meets its basic requirements, how many years of relevant experience they have) is answered by comparing the job with the saved sources, citing the sources that show it; skip it when the job states no requirements or the sources do not settle it.
 - Answer every supplied field exactly once.`;
 
 type Source = { id: string; text: string };
@@ -250,6 +251,9 @@ export async function writeFieldFallback(
         {
           role: "user",
           content: JSON.stringify({
+            ...(request.description.trim()
+              ? { job: { title: request.roleTitle || request.title, company: request.company, description: request.description.slice(0, 12000) } }
+              : {}),
             sources,
             fields: [...refs].map(([id, field]) => ({
               id,
