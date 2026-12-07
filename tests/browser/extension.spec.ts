@@ -5527,6 +5527,30 @@ test("the dashboard's Find jobs searches for openings and tracks one", async () 
   await expect(panel.getByRole("region", { name: "What to look for" }).getByLabel("Roles, one per line")).toHaveValue("software engineer");
 });
 
+// The command line's find jobs and this page keep one saved search, but the
+// page read it only when opened: a search run in the terminal did not show
+// here until the page was opened again.
+test("the dashboard's Find jobs shows a search run from the command line without reopening", async () => {
+  await mkdir(join(backendDirectory, "search", "cache"), { recursive: true });
+  const posted = Date.now() / 1000 - 86_400;
+  await writeFile(join(backendDirectory, "search", "cache", "simplify-new-grad.json"), JSON.stringify([
+    { id: "1", title: "Data Engineer, New Grad", company_name: "Contoso", locations: ["Phoenix, AZ"], url: `${origin}/found-elsewhere`, date_posted: posted, active: true, is_visible: true },
+  ]));
+  await showDashboard("jobs");
+  await expect(panel.getByRole("region", { name: "What to look for" })).toBeVisible();
+  await expect(panel.getByText("Contoso — Data Engineer, New Grad")).toHaveCount(0);
+  // As the command line does: straight to the backend, with the token.
+  const searched = await fetch(`http://127.0.0.1:${(backend.address() as { port: number }).port}/v1/search`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ roles: ["data engineer"], fromProfile: false }),
+  });
+  expect(searched.ok).toBe(true);
+  // The applicant comes back to the page.
+  await panel.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(panel.getByRole("region", { name: "Openings found" })).toContainText("Contoso — Data Engineer, New Grad", { timeout: 5_000 });
+});
+
 test("trusted pointer and key activity pauses without locking an unchanged field", async () => {
   const page = await context.newPage();
   await page.goto(`${origin}/unchanged-interaction`);

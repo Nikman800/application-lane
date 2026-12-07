@@ -454,6 +454,10 @@ export async function searchJobs(
     if (schoolOnly(job.title, profile.education.map((row) => row.organization))) continue;
     const place = placeMatch(job.locations, locations, settings.remote, country);
     if (!place) continue;
+    // One job posted on two of an employer's boards (Workday numbers the
+    // second "_1216528-2"): listed once.
+    const number = ownId(job.url)?.replace(/-\d+$/, "");
+    if (number && listings.some((listing) => host(listing.url) === host(job.url) && ownId(listing.url)?.replace(/-\d+$/, "") === number && sameCompany(listing.company, job.company) && normalize(listing.title) === normalize(job.title))) continue;
     seen.add(job.url);
     // An exact role in the title first, then the newest.
     const exact = ` ${normalize(job.title)} `.includes(` ${normalize(role)} `) ? 2 : 1;

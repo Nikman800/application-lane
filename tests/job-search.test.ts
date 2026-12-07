@@ -71,6 +71,26 @@ test("a job search finds the roles and places asked for, newest and closest firs
   assert.deepEqual(wider.listings.map((listing) => listing.company).sort(), ["Beta", "acme"]);
 });
 
+// A Workday employer posts one requisition on two of its boards, the second
+// numbered "_1216528-2": the search showed it twice, both marked tracked
+// for one application. Two openings of one title and number are kept apart
+// only by their numbers.
+test("a job posted on two of an employer's boards is listed once", async () => {
+  const cacheDir = await mkdtemp(join(tmpdir(), "lane-search-"));
+  const posted = (now - day) / 1000;
+  const twice = (async (url: string | URL) =>
+    /New-Grad-Positions/.test(String(url))
+      ? new Response(JSON.stringify([
+          { id: "1", title: "Cloud Software Developer", company_name: "Contoso", locations: ["Phoenix, AZ"], url: "https://contoso.wd5.myworkdayjobs.com/boardone/job/Phoenix-AZ/Cloud-Software-Developer_1216528", date_posted: posted, active: true, is_visible: true },
+          { id: "2", title: "Cloud Software Developer", company_name: "Contoso", locations: ["Phoenix, AZ"], url: "https://contoso.wd5.myworkdayjobs.com/boardtwo/job/Phoenix-AZ/Cloud-Software-Developer_1216528-2", date_posted: posted, active: true, is_visible: true },
+          { id: "3", title: "Cloud Software Developer", company_name: "Contoso", locations: ["Phoenix, AZ"], url: "https://contoso.wd5.myworkdayjobs.com/boardone/job/Phoenix-AZ/Cloud-Software-Developer_1216999", date_posted: posted, active: true, is_visible: true },
+        ]))
+      : new Response("missing", { status: 404 })) as typeof fetch;
+  const settings = searchSettingsSchema.parse({ roles: ["software developer"], locations: ["Arizona"], fromProfile: false });
+  const result = await searchJobs(settings, profile, { cacheDir, fetcher: twice, now });
+  assert.deepEqual(result.listings.map((listing) => listing.url.replace(/.*_/, "")).sort(), ["1216528", "1216999"]);
+});
+
 test("a search from the profile uses its roles and the saved willingness to relocate", async () => {
   assert.deepEqual(profileTargets(profile), {
     roles: ["software engineer", "data scientist", "data engineer", "machine learning", "data analyst"],

@@ -374,6 +374,19 @@ async function ui() {
   };
   // What the fixer marks shows without waiting for the queue to change.
   setInterval(() => void readRepairs().then(draw), 10_000).unref();
+  // The latest search, as the browser's Find jobs page left it too: a search
+  // run there, or an opening tracked there (or tracked marks that change
+  // with the queue), shows here without restarting. Not while this one
+  // searches, whose answer is the newer.
+  let searchingNow = false;
+  const readSearch = () =>
+    void api<SearchResult | null>("/v1/search").then((next) => {
+      if (searchingNow || !next) return;
+      if (JSON.stringify(next) === JSON.stringify(found)) return;
+      found = next;
+      draw();
+    }, () => {});
+  setInterval(readSearch, 10_000).unref();
   let tab = 0;
   let row = 0;
   let message = "";
@@ -390,6 +403,7 @@ async function ui() {
     (next) => {
       queue = next;
       void readRepairs().then(draw);
+      readSearch();
       if (submittedNow() !== submittedSeen) (submittedSeen = submittedNow()), readSubmissions();
       animate();
       draw();
@@ -640,7 +654,8 @@ async function ui() {
     } else if (k === "/" && searching()) {
       message = "Searching…";
       draw();
-      found = await api<SearchResult>("/v1/search", "POST", {}).catch((error) => ((message = error.message), found));
+      searchingNow = true;
+      found = await api<SearchResult>("/v1/search", "POST", {}).catch((error) => ((message = error.message), found)).finally(() => (searchingNow = false));
       if (message === "Searching…") message = `${found?.listings.length ?? 0} openings.`;
       row = 0;
     } else if (k === "a" && searching() && list[row]) {

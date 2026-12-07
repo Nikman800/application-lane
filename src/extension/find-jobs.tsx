@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type { QueueState } from "../shared/model";
 
 async function command<T = any>(message: unknown): Promise<T> {
@@ -89,6 +89,26 @@ export function FindJobs({ onState }: { onState: (state: QueueState) => void }) 
       })
       .catch((failure) => setError((failure as Error).message));
     void api<Result | null>("/v1/search").then(setResult).catch(() => { /* no earlier search is simply shown as none */ });
+  }, []);
+  // The latest search as the command line's find jobs left it too: a search
+  // run there, or an opening tracked there, shows here without reopening the
+  // page. Only the results: settings being typed here are left alone, and
+  // nothing is read while this page searches or tracks.
+  const busyNow = useRef(false);
+  busyNow.current = busy;
+  useEffect(() => {
+    const read = () => {
+      if (busyNow.current || document.hidden) return;
+      void api<Result | null>("/v1/search").then((next) => { if (next && !busyNow.current) setResult(next); }).catch(() => { /* kept as shown */ });
+    };
+    const timer = setInterval(read, 10_000);
+    window.addEventListener("focus", read);
+    document.addEventListener("visibilitychange", read);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", read);
+      document.removeEventListener("visibilitychange", read);
+    };
   }, []);
   if (!settings) return <section className="card">{error ? <p className="error">{error}</p> : <p className="help">Loading…</p>}</section>;
   const current = (): Settings => ({ ...settings, roles: lines(roles), locations: lines(places), companies: lines(companies) });
