@@ -2269,3 +2269,18 @@ test("an answer-bank choice keeps the documents; a change they are written from 
   assert.equal(documentsKey(profileSchema.parse({ ...profile, willingToRelocate: "Yes" })), documentsKey(base));
   assert.notEqual(documentsKey(profileSchema.parse({ ...profile, skills: ["Rust"] })), documentsKey(base));
 });
+
+// Workday: "Do you have at least the basic job requirements listed for this
+// position…?" names no school, and the degree with its graduation date was
+// not among the sources the AI step saw.
+test("a question about the posting's requirements is sent the saved education", async () => {
+  const { fieldFallbackSources } = await import("../src/server/field-fallback");
+  const withEducation = profileSchema.parse({
+    ...profile,
+    education: [{ organization: "Penn State", title: "Master of Science", fieldOfStudy: "Computer Science", startDate: "2025-08", endDate: "2027-12" }],
+  });
+  const sources = fieldFallbackSources(withEducation, [
+    field("Do you have at least the basic job requirements listed for this position on the posted job description?", { id: "basic", kind: "combobox" }),
+  ]);
+  assert.ok(sources.some((source) => source.id === "education.1" && source.text.includes("2027-12")), "the degree and its end date were not sent");
+});

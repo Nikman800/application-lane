@@ -171,8 +171,12 @@ export function fieldFallbackSources(
   return limited.filter((source) => {
     if (/^(fact|answer)\./.test(source.id)) return true;
     if (/^legal\./.test(source.id)) return fields.some((field) => legalQuestion(`${field.question || ""} ${field.label}`));
+    // A question about the posting's requirements asks about schooling too:
+    // "Do you have at least the basic job requirements listed for this
+    // position?" was sent without the degree and its graduation date, and
+    // left as "expected graduation season not established" (Workday).
     if (/^education\./.test(source.id))
-      return /educat|school|college|university|degree|major|study|graduat|academic|gpa/.test(
+      return /educat|school|college|university|degree|major|study|graduat|academic|gpa|requirement|qualif/.test(
         context,
       );
     if (/^work\./.test(source.id))
