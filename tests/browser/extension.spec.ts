@@ -6662,8 +6662,10 @@ test("delayed accessible dropdowns preserve selected values and stop immediately
   await expect(pages[1].locator('[name="email"]')).toHaveValue(
     "human@example.test",
   );
-  for (const page of pages.slice(1))
-    expect(await page.evaluate(() => (window as any).choiceClicks)).toBe(0);
+  // Which page's option was picked, when one was.
+  const clicked = Object.fromEntries(await Promise.all(["editing", "unsafe", "duplicate", "attention"].map(async (mode, index) =>
+    [mode, await pages[index + 1].evaluate(() => (window as any).choiceClicks)] as const)));
+  expect(clicked).toEqual({ editing: 0, unsafe: 0, duplicate: 0, attention: 0 });
   expect((await state()).applications[2].missing.join(" ")).toContain(
     "could navigate or submit",
   );
