@@ -62,6 +62,10 @@ export function schoolNames(name: string): string[] {
   return [
     // Then "University" shortened ("… STATE UNIV (ALL CAMPUSES)", a
     // SuccessFactors School search that finds only what it is typed).
-    ...new Set([...wordings, ...formal.filter((wording) => /\bUniversity\b/.test(wording)).map((wording) => wording.replace(/\bUniversity\b/, "Univ")), ...formal.map((wording) => `The ${wording}`), ...formal.map((wording) => `${wording} Main Campus`)]),
+    // And the short name such lists use for a polytechnic: its state cut
+    // to its everyday form and "Polytechnic" to "Poly" ("Penn Poly State
+    // University" for "Pennsylvania Polytechnic State University, Erie"),
+    // without the campus after a comma.
+    ...new Set([...wordings, ...formal.filter((wording) => /\bUniversity\b/.test(wording)).map((wording) => wording.replace(/\bUniversity\b/, "Univ")), ...formal.filter((wording) => /\bPolytechnic\b/.test(wording)).map((wording) => wording.split(",")[0].trim().replace(/^California\b/, "Cal").replace(/^Pennsylvania\b/, "Penn").replace(/\bPolytechnic\b/, "Poly")), ...formal.map((wording) => `The ${wording}`), ...formal.map((wording) => `${wording} Main Campus`)]),
   ].filter((wording) => plain(wording) !== plain(name));
 }

@@ -28,3 +28,8 @@ test("keeps IIT Delhi and IIT Madras distinct from IIT Bombay and from IIT on it
 test("a university's shortened name is among the first wordings tried", () => {
   assert.ok(schoolNames("Michigan State University").slice(0, 2).includes("Michigan State Univ"), "the shortened name comes early");
 });
+
+// A SuccessFactors School list names a polytechnic by its short name.
+test("a polytechnic's short name is among the first wordings tried", () => {
+  assert.ok(schoolNames("Pennsylvania Polytechnic State University, Erie").slice(0, 3).includes("Penn Poly State University"), "the polytechnic's short name comes early");
+});
