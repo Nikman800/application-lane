@@ -181,8 +181,9 @@ export function rankOption(
     optionText.match(/^(.+?)\s*\(?\+\d{1,4}\)?\s*$/)?.[1] ??
     // Or one that puts the dial code first: "+1 (United States)" (Oracle's).
     optionText.match(/^\s*\+\d{1,4}\s*\((.+)\)\s*$/)?.[1] ??
-    // Or the code in brackets first: "(+1) United States" (iCIMS').
-    optionText.match(/^\s*\(\+\d{1,4}\)\s*(.+?)\s*$/)?.[1];
+    // Or the code in brackets first: "(+1) United States" (iCIMS'), after
+    // the country's flag on Eightfold ("🇺🇸 (+1) United States", "🇦🇬 (+1 268) …").
+    optionText.match(/^\s*(?:\p{Regional_Indicator}{2}\s*)?\(\+\d{1,4}(?: \d{1,4})?\)\s*(.+?)\s*$/u)?.[1];
   if (coded && norm(coded) === norm(proposal.value)) return 40;
   // A list that appends the place's state to a name: Oracle's School list
   // offers "Contoso University Mesa AZ" for the whole answer

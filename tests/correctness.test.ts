@@ -310,6 +310,9 @@ test("the phone's country code is its own field, and national-number fields get 
   assert.equal(answer("Phone country code", londoner, { kind: "select", options: ["United States (+1)", "United Kingdom (+44)"] }), "United Kingdom (+44)");
   // iCIMS' list puts the code first, in brackets.
   assert.ok(rankOption({ value: "United States" }, "(+1) United States") !== undefined);
+  // Eightfold's phone list puts the flag first.
+  assert.ok(rankOption({ value: "United States" }, "\u{1F1FA}\u{1F1F8} (+1) United States") !== undefined, "a flagged dial-code option is the country");
+  assert.equal(rankOption({ value: "United States" }, "\u{1F1E6}\u{1F1EC} (+1 268) Antigua and Barbuda"), undefined);
   assert.equal(rankOption({ value: "United States" }, "(+44) United Kingdom"), undefined);
   // A list of countries takes the code's country, else the residence.
   const abroad = person({ country: "Germany", phone: "+1 415 555 0100" });
