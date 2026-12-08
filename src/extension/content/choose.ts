@@ -10,7 +10,7 @@ import { writable, rendered, wfnDropdown } from "../semantics";
 import { siteInvalid } from "../../engine/page/invalid";
 import { pickOption } from "../../shared/answers";
 import { searchSiteList } from "../../engine/runtime";
-import { clickPointAllowed, fillClick } from "../../engine/page/click-gate";
+import { clickPointAllowed, elementAtPoint, fillClick } from "../../engine/page/click-gate";
 import { cs } from "./state";
 import { attentionSpan, documentId, fieldLabel, ownedAutocompleteSearches, records, userAttention } from "./tracking";
 import { Command, RecordEntry, legacyReactSelect, listButton, pause, requestTrustedType } from "./core";
@@ -936,10 +936,19 @@ async function optionBox(option: Element): Promise<DOMRect> {
   option.scrollIntoView({ block: "nearest" });
   await pause(100);
   let box = option.getBoundingClientRect();
-  for (let attempt = 0; attempt < 2 && box.width && box.height; attempt++) {
+  // The option itself must be under the point: a cookie banner fixed over the
+  // page's foot took the click meant for a phone code's country (Eightfold),
+  // and the list closed with nothing chosen. Centred, then at the top, clear
+  // of a bar at either edge.
+  const hit = (point: { x: number; y: number }) => {
+    const found = elementAtPoint(option.ownerDocument, point.x, point.y);
+    return !found || option.contains(found) || found.contains(option);
+  };
+  for (const block of ["center", "start"] as const) {
+    if (!box.width || !box.height) break;
     const point = { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
-    if (clickPointAllowed(point, option.ownerDocument)) break;
-    option.scrollIntoView({ block: "center" });
+    if (clickPointAllowed(point, option.ownerDocument) && hit(point)) break;
+    option.scrollIntoView({ block });
     await pause(250);
     box = option.getBoundingClientRect();
   }
