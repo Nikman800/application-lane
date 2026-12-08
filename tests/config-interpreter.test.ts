@@ -1788,6 +1788,8 @@ test("SuccessFactors' school Status list takes In Progress or Completed", async 
   await page.setContent(`<div class="rcmFormSection"><h2 class="sectionTitle">Education</h2>${row(1)}${row(2)}</div>
   <script>{
     window.picked = [];
+    window.typed = 0;
+    for (const input of document.querySelectorAll("input")) input.addEventListener("input", () => window.typed++);
     for (const input of document.querySelectorAll("input")) input.addEventListener("click", () => {
       document.querySelector(".sf-combo-listselect")?.remove();
       const menu = document.createElement("div");
@@ -1811,9 +1813,12 @@ test("SuccessFactors' school Status list takes In Progress or Completed", async 
     const profile = { revision: 1, confirmed: true, firstName: "", lastName: "", email: "", phone: "", city: "", state: "", country: "", address: "", postalCode: "", linkedin: "", website: "", facts: [], work: [], answers: [],
       education: [school("Virginia Tech", "2099-05"), school("Penn State", "2024-05")] };
     await (window as any).ConfigEngine.interpretConfig(document, "https://jobs.example.test/apply", config, globals, profile);
-    return [...document.querySelectorAll("input")].map((input) => (input as HTMLInputElement).value);
+    return [[...document.querySelectorAll("input")].map((input) => (input as HTMLInputElement).value), (window as any).typed];
   }, { globals, config: JSON.parse(JSON.stringify(config)) });
-  assert.deepEqual(picked, ["In Progress", "Completed"]);
+  assert.deepEqual(picked[0], ["In Progress", "Completed"]);
+  // Picked from the opened list: typing each wording it might use cost
+  // some 6 s a miss, and the pass ended before the third ("Completed").
+  assert.equal(picked[1], 0, "no wording was typed into the Status list");
 });
 
 // Those Status lists showed the right words, typed there earlier and never

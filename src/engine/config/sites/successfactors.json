@@ -540,10 +540,8 @@
                       "method": "click"
                     },
                     {
-                      "method": "keyType"
-                    },
-                    {
-                      "path": "//ul[contains(@class,'sf-list-select')]//li[@role='option']/a[translate(@title,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz')=\"%LOWERVALUE%\" or starts-with(translate(@title,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),\"%LOWERVALUE%\")]",
+                      "path": "//ul[contains(@class,'sf-list-select')]//li[@role='option']/a",
+                      "rankedPick": true,
                       "method": "click",
                       "time": 6500,
                       "pickRequired": true
