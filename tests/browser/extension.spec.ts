@@ -9495,6 +9495,30 @@ test("a confirmation drawn in a message box div marks the application submitted"
   await expect.poll(async () => (await state()).applications[0].workflowStage, { timeout: 20000 }).toBe("submitted");
 });
 
+// Another iCIMS employer draws its thanks in a <font> inside the success box,
+// one message past 200 characters opening "Your resume was submitted
+// successfully.", and the applicant's Submit went unseen.
+test("an iCIMS success message in a font tag, opening with the resume submitted, marks the application submitted", async () => {
+  await context.route(`${origin}/font-confirmation`, (route) =>
+    route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: `<!doctype html><title>Engineering Intern | Acme</title><h1>Engineering Intern</h1>
+        <div id="apply"><form onsubmit="return false"><label>Email<input name="email" type="email"></label><label>Phone<input name="phone"></label><button type="submit">Submit</button></form></div>
+        <div class="iCIMS_InfoMsg iCIMS_InfoMsg_Job"><div class="iCIMS_Expandable_Container"><div class="iCIMS_Expandable_Text">Candidates should demonstrate a thorough understanding of engineering technology.</div></div></div>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${origin}/font-confirmation`);
+  await panel.bringToFront();
+  await enqueue([page]);
+  await expect.poll(async () => (await state()).applications[0].status, { timeout: 45000 }).toMatch(/^(awaiting-user|ready)$/);
+  await page.evaluate(() => {
+    document.getElementById("apply")!.innerHTML =
+      '<div tabindex="-1" class="iCIMS_Message iCIMS_SuccessMessage iCIMS_GenericMessage"> <font size="2">Your resume was submitted successfully. We appreciate your interest and thank you for applying. In order to ensure delivery of any future communication regarding this position, please add @agents.example.com to your trusted senders. Detailed instructions on how to do this can be found&nbsp;<a href="https://example.com/help">here</a>.</font></div>';
+  });
+  await expect.poll(async () => (await state()).applications[0].workflowStage, { timeout: 20000 }).toBe("submitted");
+});
+
 // SuccessFactors: after its form was left, the tab showed the candidate
 // profile, which lists the applicant's earlier applications as cards, each
 // with a "Status" label naming a span "Application Received". That status of

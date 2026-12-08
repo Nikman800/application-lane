@@ -516,7 +516,7 @@ export type Observation = {
   // that keeps the form apart from the posting, usually the posting.
   referrer?: string;
 };
-export const CONTENT_VERSION = "2026-12-07-icims-list-closed-current-employee";
+export const CONTENT_VERSION = "2026-12-07-font-confirmation-major-alternatives";
 export type Proposal = {
   fieldId: string;
   value: string;

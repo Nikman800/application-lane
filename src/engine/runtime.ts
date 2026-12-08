@@ -182,7 +182,7 @@ export function appliedJobLinks(): string[] {
 // resume." on /resume/applied. Jobvite: "Application Sent!" on
 // /applyConfirmation.
 const confirmationWording =
-  /\b(your )?application (has been|was|is|has) (successfully |now )?(submitted|received|sent|been received)\b|\b(your )?application is in(?=\s*(?:[.!]|$))|\bthank you for (applying|your application|submitting)\b|\bapplication (submitted|received|sent)\b|\byou(?: have|'ve) successfully applied\b|\bwe(?: have|'ve) received your (resume|application|submission)\b/i;
+  /\b(your )?(application|resume|résumé) (has been|was|is|has) (successfully |now )?(submitted|received|sent|been received)\b|\b(your )?application is in(?=\s*(?:[.!]|$))|\bthank you for (applying|your application|submitting)\b|\bapplication (submitted|received|sent)\b|\byou(?: have|'ve) successfully applied\b|\bwe(?: have|'ve) received your (resume|application|submission)\b/i;
 export function confirmationInPlace(): boolean {
   const shown = (element: Element) =>
     (element as HTMLElement).getClientRects?.().length > 0 && !element.closest("[hidden],[aria-hidden='true']");
@@ -191,7 +191,12 @@ export function confirmationInPlace(): boolean {
       'input:not([type="hidden"]):not([type="search"]):not([type="submit"]):not([type="button"]):not([type="checkbox"]):not([type="radio"]),textarea,select',
     ),
   ].filter(shown);
-  const says = (text: string) => text.length > 0 && text.length <= 200 && confirmationWording.test(text);
+  // A long message is read by its opening sentence: iCIMS' "Your resume was
+  // submitted successfully. We appreciate your interest and thank you for
+  // applying. In order to ensure delivery …" runs past 200 characters.
+  const says = (text: string) => text.length > 0 && (text.length <= 200
+    ? confirmationWording.test(text)
+    : text.length <= 600 && confirmationWording.test(text.split(/(?<=[.!])\s+/)[0].slice(0, 200)));
   // A value a label names is a field's value, not a message: SuccessFactors'
   // candidate profile lists the applicant's earlier applications, each with
   // "Status" labelling a span "Application Received", and that list once
@@ -218,7 +223,8 @@ export function confirmationInPlace(): boolean {
   // <sdf-alert> "Application Submitted!" above a modal that hides the page
   // behind it, the page's own thanks with it): read by its own text, so a
   // block holding a whole posting is never read as one message.
-  return [...document.querySelectorAll("*")].filter((element) => /^(div|span)$|-/i.test(element.localName)).some((element) => {
+  // (Or in an old <font> inside the box: one employer's iCIMS success message.)
+  return [...document.querySelectorAll("*")].filter((element) => /^(div|span|font)$|-/i.test(element.localName)).some((element) => {
     const own = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent || "").join(" ");
     return says(own.replace(/\s+/g, " ").trim()) && shown(element) && !labelledValue(element);
   });

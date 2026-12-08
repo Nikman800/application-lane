@@ -1775,6 +1775,20 @@ test("a Yes option's bracketed note of whom it covers is no added claim", () => 
   assert.equal(pickOption({ value: "Yes", question }, options, (o) => o), options[1]);
 });
 
+// One employer's Workday major list names fields as alternatives: "M.S. Data
+// Science, Analytics & Engineering" matched none and the required major was
+// left, though "Data Analytics / Data Sciences / Mathematics" names it.
+test("a field of study picks the list option naming it among alternatives", () => {
+  const options = ["Select One", "Business Administration", "Business - Finance / Accounting", "Data Analytics / Data Sciences / Mathematics",
+    "Mechanical Engineering - Mechanical, Aerospace, Mechatronics", "Electrical Engineering - Electrical, Electronics, Computer Engineering", "Industrial Engineering"];
+  const pick = (value: string) => pickOption({ value }, options, (o) => o);
+  assert.equal(pick("M.S. Data Science, Analytics & Engineering (Human-Centered Applications)"), "Data Analytics / Data Sciences / Mathematics");
+  assert.equal(pick("Computer Engineering"), "Electrical Engineering - Electrical, Electronics, Computer Engineering");
+  // A single shared word is no match.
+  assert.equal(pick("Chemistry"), undefined);
+  assert.equal(pick("Engineering"), undefined);
+});
+
 // A Greenhouse list draws its options only once opened, so the profile's No to
 // "Have you previously been employed at Contoso…?" was looked for as "No" and
 // the list's "I have not previously been employed at Contoso" was refused.

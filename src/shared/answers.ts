@@ -256,6 +256,19 @@ export function rankOption(
   if (/^no$/i.test(proposal.value.trim()) &&
       /^(i have never|i ve never|never|i have not|i haven t|i am not and have never)\b/.test(text)) return 45.5;
   if (proposal.decline && declines.test(text)) return 50;
+  // A list option naming several fields as alternatives ("Data Analytics /
+  // Data Sciences / Mathematics", one employer's Workday major list, or
+  // "Electrical Engineering - Electrical, Electronics, Computer E…"): one of
+  // two words or more, plural or not, named whole in the answer ("M.S. Data
+  // Science, Analytics & Engineering"). Two such options tie.
+  const singular = (words: string) => words.split(" ").map((word) => word.length > 3 ? word.replace(/s$/, "") : word).join(" ");
+  const alternatives = optionText.includes("/") || /\s[-–]\s.*,/.test(optionText)
+    ? optionText.split(/\s*\/\s*|\s+[-–]\s+|\s*,\s*/).map((part) => singular(norm(part))).filter((part) => part.split(" ").length >= 2)
+    : [];
+  if (alternatives.length) {
+    const answer = ` ${singular(norm(proposal.value))} `;
+    if (answer.trim().split(" ").length >= 2 && alternatives.some((part) => answer.includes(` ${part} `))) return 46.5;
+  }
   // A date as a list's academic season (one employer's "Spring 2027" for a May
   // 2027 graduation): January to May is spring, June to August
   // summer, September to December fall; "Earlier than Fall 2026" and "Later
