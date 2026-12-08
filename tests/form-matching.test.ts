@@ -1214,6 +1214,11 @@ test("a saved answer covers the same standing question in other words, and no ot
   assert.equal(part("Year")?.value, String(today.getFullYear()));
   assert.equal(part("Day")?.value, String(today.getDate()));
   assert.ok(["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][today.getMonth()] === part("Month")?.value);
+  // Also when the question names a "desired start date" (a report: Workday's
+  // "What is your desired start date?: Month", Day and Year were all left).
+  const desired = (name: string) => proposals([field(`What is your desired start date?: ${name}`, { kind: "spinbutton" })], saved)[0]?.value;
+  assert.equal(desired("Year"), String(today.getFullYear()), "a desired start date's Year box takes today's year");
+  assert.equal(desired("Day"), String(today.getDate()));
   assert.equal(proposals([field("When are you available to start?: Year", { kind: "spinbutton" })], { ...saved, answers: [{ question: "When can you start?", answer: "Two weeks after an offer" }] })[0]?.value, undefined);
   assert.equal(
     proposals([field("When can you start a new role?", { kind: "datepicker" })], { ...saved, answers: [{ question: "When can you start?", answer: "Two weeks after an offer" }] })[0]?.value,

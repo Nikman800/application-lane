@@ -161,6 +161,11 @@ export function questionTopic(question: string): Topic | undefined {
   // what is asked: before "What is your full legal name:" it made the name a
   // U.S. person question, answered Yes (Amazon.jobs). A
   // label that is only the notice asks about it.
+  // One part of a date split in three after its question (Workday's "What is
+  // your desired start date?: Month") asks what the question does: the
+  // part's name kept "…desired start date" from being read as one, and none
+  // of the three boxes was filled.
+  question = question.replace(/(\?\s*:?|[.:]\s*:|\bdate\s*:)\s*(month|day|year)\s*$/i, "$1").replace(/\s*:\s*$/, "");
   const notice = /\b(collect\w*|use[sd]?|request\w*|ask\w*) (this|the following|the) information solely\b|\bsolely for the purpose of\b/;
   const asking = sentences(question).filter((sentence) => !notice.test(normalize(sentence)));
   if (asking.length && asking.length < sentences(question).length) question = asking.join(" ");
