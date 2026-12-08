@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,6 +14,8 @@ import {
   claim,
   defectId,
   explain,
+  EVIDENCE_KEEP_MS,
+  repairCaptures,
   fromFixingFlag,
   lapse,
   buildKey,
@@ -29,7 +31,7 @@ import {
   type Defect,
   type Found,
 } from "../src/shared/repairs";
-import { createApp, readRepairs } from "../src/server/app";
+import { createApp, pruneCaptures, readRepairs } from "../src/server/app";
 import { configSchema } from "../src/server/store";
 
 const APP = "f00dcafe-0000-4000-8000-000000000001";
@@ -368,4 +370,26 @@ test("a field the fill could not pick but that reads a value the site accepts is
   const found = findDefects({ id: "c", frames, application: { missing: [] } });
   assert.deepEqual(found.defects.map((item) => item.field).sort(), ["City", "Degree"], "only the empty list and the cleared value are defects");
   assert.ok(found.userActions.some((action) => action.startsWith('Check "Location": it reads "United States"')));
+});
+
+// A form refilled ten times kept only its last three captures, and the one a
+// release was verified on was gone six minutes later (2026-12-08).
+test("captures a repair names are kept past the per-page limit, until it has been handed back a while", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "lane-captures-"));
+  const folder = join(directory, "captures");
+  await mkdir(folder, { recursive: true });
+  const ids = Array.from({ length: 6 }, (_, at) => `00000000-0000-4000-8000-00000000000${at}`);
+  for (const [at, id] of ids.entries())
+    await writeFile(join(folder, `${id}.json`), JSON.stringify({ id, createdAt: at, tab: { url: "https://acme.example/apply/form" } }));
+  const now = 10 * EVIDENCE_KEEP_MS;
+  const open = openRepair(undefined, { applicationId: APP, defects: [{ ...city, seenIn: ids[0] }], userActions: [] }, now);
+  const verified = { ...open, attempts: [{ at: now, reason: "repair" as const, capture: ids[1], resolved: [], remaining: [], added: [], progress: false }] };
+  const keep = repairCaptures({ [APP]: verified }, now);
+  assert.deepEqual([...keep].sort(), [ids[0], ids[1]]);
+  await pruneCaptures(directory, { total: 80, perPage: 3 }, keep);
+  const left = ids.filter((id) => existsSync(join(folder, `${id}.json`)));
+  assert.deepEqual(left, [ids[0], ids[1], ids[3], ids[4], ids[5]], "the repair's captures stay, besides the page's newest three");
+  // Handed back long ago: its captures go back under the limits.
+  const old = { ...verified, state: "released" as const, updatedAt: now - EVIDENCE_KEEP_MS - 1 };
+  assert.equal(repairCaptures({ [APP]: old }, now).size, 0);
 });

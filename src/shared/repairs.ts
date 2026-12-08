@@ -93,6 +93,24 @@ export const repairSchema = z.object({
 export type Repair = z.infer<typeof repairSchema>;
 export const repairsSchema = z.record(z.string(), repairSchema);
 
+// The captures a repair still rests on: every one its record names, while it
+// is open and for a while after it was handed back, so what a verdict or a
+// release was based on can be read again. Captures are otherwise kept a few
+// per page, and a form refilled ten times kept only its last three: the
+// capture behind a release was gone six minutes later (2026-12-08).
+export const EVIDENCE_KEEP_MS = 3 * 24 * 60 * 60_000;
+export function repairCaptures(repairs: Record<string, Repair>, now: number): Set<string> {
+  const ids = new Set<string>();
+  for (const repair of Object.values(repairs)) {
+    if (repair.state === "released" && now - repair.updatedAt > EVIDENCE_KEEP_MS) continue;
+    for (const defect of repair.defects) for (const id of [defect.seenIn, defect.resolvedIn, defect.cleanedIn]) if (id) ids.add(id);
+    for (const attempt of repair.attempts) if (attempt.capture) ids.add(attempt.capture);
+    for (const item of repair.evidence) if (item.kind === "capture") ids.add(item.id);
+    if (repair.verification) ids.add(repair.verification.capture);
+  }
+  return ids;
+}
+
 // Long enough for a hard repair's time box and a live check; an owner who
 // has not touched the record since has stopped working on it.
 export const OWNER_LAPSE_MS = 45 * 60_000;

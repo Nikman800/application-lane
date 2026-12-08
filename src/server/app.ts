@@ -28,7 +28,7 @@ import { profileConflicts, profileStamp } from "./profile-sync";
 import { configView, saveTranscript, updateConfig } from "./settings";
 import { packageRoot, packageVersion } from "./paths";
 import { Pairing, pairingBanner, type PairingAnnouncement } from "./pairing";
-import { fromFixingFlag, lapse, queueReport, release, reportReviewId, repairsSchema, repairSchema, type Repair } from "../shared/repairs";
+import { fromFixingFlag, lapse, queueReport, release, repairCaptures, reportReviewId, repairsSchema, repairSchema, type Repair } from "../shared/repairs";
 
 const recordingSchema = z
 .object({
@@ -101,6 +101,14 @@ async function pruneAutoRecordings(directory: string) {
     const report = JSON.parse(await readFile(join(directory, "issues", name), "utf8").catch(() => "{}"));
     if (report.recordingId) named.add(`${report.recordingId}.json`);
   }
+  // And the fill recordings of the captures a repair still rests on: a
+  // capture without its recording cannot say how the fill got there.
+  const needed = repairCaptures(await readRepairs(directory).catch(() => ({})), Date.now());
+  for (const id of needed) {
+    if (!/^[a-f0-9-]{36}$/.test(id)) continue;
+    const capture = JSON.parse(await readFile(join(directory, "captures", `${id}.json`), "utf8").catch(() => "{}"));
+    if (typeof capture.recordingId === "string") named.add(`${capture.recordingId}.json`);
+  }
   const auto: { name: string; createdAt: number }[] = [];
   for (const name of names) {
     const text = await readFile(join(directory, "recordings", name), "utf8").catch(() => "");
@@ -117,7 +125,9 @@ async function pruneAutoRecordings(directory: string) {
 // and at most a few of any one page, so one form filled again and again
 // does not push every other site out.
 export const captureLimits = { total: Number(process.env.LANE_CAPTURE_LIMIT) || 80, perPage: 3 };
-export async function pruneCaptures(directory: string, limits = captureLimits) {
+// Captures a repair still rests on (repairCaptures) are kept apart from
+// these limits and do not count toward them.
+export async function pruneCaptures(directory: string, limits = captureLimits, keep: Set<string> = new Set()) {
   const folder = join(directory, "captures");
   const kept: { id: string; createdAt: number; page: string }[] = [];
   for (const name of (await readdir(folder).catch(() => [] as string[])).filter((n) => /^[a-f0-9-]{36}\.json$/.test(n))) {
@@ -130,6 +140,7 @@ export async function pruneCaptures(directory: string, limits = captureLimits) {
   const perPage = new Map<string, number>();
   let total = 0;
   for (const capture of kept) {
+    if (keep.has(capture.id)) continue;
     const seen = (perPage.get(capture.page) || 0) + 1;
     perPage.set(capture.page, seen);
     if (seen <= limits.perPage && ++total <= limits.total) continue;
@@ -662,7 +673,9 @@ export async function createApp(
         // The capture JSON is what readers list: written after its HAR.
         if (har) await atomicJSON(join(directory, "captures", `${capture.id}.har.json`), har);
         await atomicJSON(join(directory, "captures", `${capture.id}.json`), capture);
-        await pruneCaptures(directory).catch(() => { /* pruning is best effort: the next capture prunes again */ });
+        await readRepairs(directory)
+          .then((repairs) => pruneCaptures(directory, captureLimits, repairCaptures(repairs, Date.now())))
+          .catch(() => { /* pruning is best effort: the next capture prunes again */ });
         return send(res, 201, { id: capture.id, saved: true });
       }
       if (devTools && path === "/v1/fixer" && req.method === "GET") return send(res, 200, await fixerOverview(directory));
