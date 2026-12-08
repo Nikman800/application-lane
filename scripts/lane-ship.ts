@@ -25,7 +25,9 @@ export type ShipRequest = { id: string; apps: string[]; reason: string; at: numb
 export type ShipResult = { app: string; ok: boolean; output: string };
 export type ShipDone = { at: number; error?: string; results: ShipResult[] };
 export type ShipState = {
-  runner?: { pid: number; since: number; phase: string };
+  // apps: the applications of the round under way (full ids), so the
+  // fixer's watch does not call them overdue while they wait their refill.
+  runner?: { pid: number; since: number; phase: string; apps?: string[] };
   pending: ShipRequest[];
   done: Record<string, ShipDone>;
 };
@@ -185,6 +187,9 @@ export function shipCommand(ctx: ShipContext) {
       }
       named.set(request.id, ids);
     }
+    await update((state) => {
+      if (state.runner?.pid === ctx.pid) state.runner.apps = [...wanted.keys()];
+    });
     await phase("building");
     print("Building into the staging folder…");
     await ctx.build();

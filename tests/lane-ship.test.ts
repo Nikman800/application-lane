@@ -56,6 +56,7 @@ async function harness(options: {
   notReady?: number;
 }) {
   let notReady = options.notReady || 0;
+  const buildApps: string[] = [];
   const stateDir = options.stateDir || await mkdtemp(join(tmpdir(), "lane-ship-"));
   let clock = T;
   const events: string[] = [];
@@ -85,7 +86,11 @@ async function harness(options: {
       const next = queue?.length ? queue.shift()! : { ok: true };
       return typeof next === "string" ? { ok: false, error: next } : next;
     },
-    build: async () => { events.push("build"); },
+    build: async () => {
+      events.push("build");
+      const during = JSON.parse(await readFile(join(stateDir, "ship.json"), "utf8")) as ShipState;
+      buildApps.push(...(during.runner?.apps || []));
+    },
     swap: async () => { events.push("swap"); },
     ready: async () => {
       events.push("ready?");
@@ -107,7 +112,7 @@ async function harness(options: {
     },
     now: () => clock,
   };
-  return { ctx, events, lines, stateDir, overlap: () => overlap };
+  return { ctx, events, lines, stateDir, overlap: () => overlap, buildApps };
 }
 
 test("a ship builds, waits for a quiet moment with queued fills held, swaps under the lock, reloads, then refills", async () => {
@@ -120,6 +125,9 @@ test("a ship builds, waits for a quiet moment with queued fills held, swaps unde
   const refills = h.events.filter((event) => event.startsWith("refill:"));
   assert.deepEqual(h.events.slice(0, 7), ["build", "update-hold:drain", "update-hold:lock", "update-hold:lock", "update-hold:lock", "swap", "reload"]);
   assert.deepEqual(new Set(refills), new Set(["refill:aaa111", "refill:bbb222", "refill:ccc333"]));
+  // The round's applications are on record while it runs (the fixer's watch
+  // reads them).
+  assert.deepEqual(h.buildApps.sort(), ["aaa111", "bbb222", "ccc333"], "the round under way names its applications");
   // Two sites at once; the two Workday forms one after the other.
   assert.equal(h.overlap(), 2);
   assert.ok(refills.indexOf("refill:aaa111") < refills.indexOf("refill:ccc333"));
