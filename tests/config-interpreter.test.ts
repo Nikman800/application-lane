@@ -1774,6 +1774,48 @@ test("SuccessFactors' veteran list takes its Not Protected Veteran entry, never 
   assert.deepEqual(picked, [["Not Protected Veteran (OFCCP)"], "false"]);
 });
 
+// A SuccessFactors school row whose Status list offers only "Completed" and
+// "In Progress": the rule tried "Currently Attending" and "Degree in
+// Progress", found neither, and left the list for the AI step, whose pick
+// the site never took ("Status is required").
+test("SuccessFactors' school Status list takes In Progress or Completed", async () => {
+  const parsed = siteConfigSchema.parse(JSON.parse(await readFile("src/engine/config/sites/successfactors.json", "utf8")));
+  const education = parsed.inputSelectors.find(([key]) => key === "education")!;
+  const section = (education[1] as any[])[0];
+  const config = { ...parsed, urls: ["https://jobs.example.test/*"], inputSelectors: [["education", [{ ...section,
+    inputSelectors: section.inputSelectors.filter(([key]: [string]) => key === "graduated") }]]] };
+  const row = (n: number) => `<div class="rcmSectionComponent"><div class="RCMFormField rcmFormElement"><label class="rcmFormFieldLabel"><span class="requiredField">*</span>&nbsp;Status</label><div class="fieldComponentInput"><input aria-label="Status" type="text" role="combobox" placeholder="No Selection" id="s${n}:_input" class="rcmpaginatedselectinput rcmpaginatedselectitem rcmpaginatedselect_accessible"></div></div></div>`;
+  await page.setContent(`<div class="rcmFormSection"><h2 class="sectionTitle">Education</h2>${row(1)}${row(2)}</div>
+  <script>{
+    window.picked = [];
+    for (const input of document.querySelectorAll("input")) input.addEventListener("click", () => {
+      document.querySelector(".sf-combo-listselect")?.remove();
+      const menu = document.createElement("div");
+      menu.className = "globalMenu sf-combo-listselect";
+      menu.innerHTML = '<ul role="listbox" class="sf-list-select fd-list">' +
+        ["No Selection", "Completed", "In Progress"].map((name) => '<li role="option" class="fd-list__item"><a title="' + name + '">' + name + '</a></li>').join("") + "</ul>";
+      menu.addEventListener("click", (event) => {
+        const a = event.target.closest("li").querySelector("a");
+        window.picked.push(a.title);
+        input.value = a.title;
+        input.title = a.title;
+        menu.remove();
+      });
+      document.body.append(menu);
+    });
+  }</script>`);
+  await page.addScriptTag({ content: "globalThis.__name ??= (f) => f;" });
+  await page.addScriptTag({ content: bundle });
+  const picked = await page.evaluate(async ({ globals, config }) => {
+    const school = (name: string, endDate: string) => ({ organization: name, title: "Bachelor of Science in Computer Science", startDate: "2020-08", endDate, location: "", details: "" });
+    const profile = { revision: 1, confirmed: true, firstName: "", lastName: "", email: "", phone: "", city: "", state: "", country: "", address: "", postalCode: "", linkedin: "", website: "", facts: [], work: [], answers: [],
+      education: [school("Virginia Tech", "2099-05"), school("Penn State", "2024-05")] };
+    await (window as any).ConfigEngine.interpretConfig(document, "https://jobs.example.test/apply", config, globals, profile);
+    return [...document.querySelectorAll("input")].map((input) => (input as HTMLInputElement).value);
+  }, { globals, config: JSON.parse(JSON.stringify(config)) });
+  assert.deepEqual(picked, ["In Progress", "Completed"]);
+});
+
 test("a Workday list opened and left without a pick is closed by a press beside it", async () => {
   // one employer's Veteran Status: a second press
   // on its button leaves Workday's list open over the form.

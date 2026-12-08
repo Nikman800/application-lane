@@ -553,11 +553,13 @@
                   "values": {
                     "Yes": [
                       "Graduated",
-                      "Degree Complete"
+                      "Degree Complete",
+                      "Completed"
                     ],
                     "No": [
                       "Currently Attending",
-                      "Degree in Progress"
+                      "Degree in Progress",
+                      "In Progress"
                     ]
                   }
                 }
