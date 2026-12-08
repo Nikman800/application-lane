@@ -130,7 +130,11 @@ const stemmed = (word: string) => word.replace(/(ing|ed|es|s)$/, "");
 export function plainStance(answer: string, optionText: string, question?: string): boolean {
   const stance = answer.trim().toLowerCase();
   if (!/^(yes|no)$/.test(stance) || !new RegExp(`^${stance}\\b`, "i").test(optionText.trim())) return false;
-  const claims = norm(optionText).split(" ").slice(1).filter((word) => claimWord.test(word));
+  // A note in brackets that only says whom the option covers ("(includes US
+  // Citizens, Permanent Residents, …)", one employer's Workday) adds no claim
+  // of the applicant's.
+  const covered = optionText.replace(/\((?:\s*(?:includes?|including|e\.?\s*g\.?|such as|i\.?\s*e\.?)\b)[^)]*(?:\)|$)/gi, " ");
+  const claims = norm(covered).split(" ").slice(1).filter((word) => claimWord.test(word));
   if (!claims.length) return true;
   if (!question) return false;
   const asked = new Set(norm(question).split(" ").map(stemmed));

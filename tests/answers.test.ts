@@ -1765,6 +1765,16 @@ test("an option carrying its own short code matches only on its full remaining t
   assert.equal(pick("Canada", ["United States +1", "Canada (+1)"]), "Canada (+1)");
 });
 
+// One employer's Workday words its Yes with a note of whom it covers: "(includes
+// US Citizens, …)" was read as a citizenship claim, and the eligibility
+// question was left. The other Yes, which needs sponsorship, stays out.
+test("a Yes option's bracketed note of whom it covers is no added claim", () => {
+  const options = ["Select One", "Yes, I am eligible for employment in the US (includes US Citizens, Permanent Residents, Refugees and Asylees)",
+    "Yes, I am legally eligible to work in the US but I require sponsorship now or in the future", "No, I am not eligible for US employment."];
+  const question = "3. Are you legally eligible for employment in the United States? (Proof of identity and employment eligibility will be required within 3 days of hire).";
+  assert.equal(pickOption({ value: "Yes", question }, options, (o) => o), options[1]);
+});
+
 // A Greenhouse list draws its options only once opened, so the profile's No to
 // "Have you previously been employed at Contoso…?" was looked for as "No" and
 // the list's "I have not previously been employed at Contoso" was refused.
