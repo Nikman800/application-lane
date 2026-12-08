@@ -3598,9 +3598,12 @@ async function applyChoice(
         const rank = (value: string) => (extends_(value) ? 0 : value.trim().length <= 3 ? 2 : 1);
         const attempts = [...values.slice(0, 4)].sort((a, b) => rank(a) - rank(b));
         // Already holding one of them (an earlier pass picked it): typing
-        // again would only reopen the list over a finished answer.
+        // again would only reopen the list over a finished answer. Not when
+        // the site rejects it: SuccessFactors' Status lists showed "In
+        // Progress", typed there and never picked, "Status is required", and
+        // every refill counted them done.
         const current = normalize(textValue(element) || "");
-        if (current && attempts.some((attempt) => normalize(attempt) === current)) {
+        if (current && attempts.some((attempt) => normalize(attempt) === current) && !siteInvalid(element)) {
           results.push({ key, status: "filled" });
           state.completed = true;
           return "break";
