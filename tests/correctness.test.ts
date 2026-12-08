@@ -266,6 +266,11 @@ test("an employer's 'current or former employee' list takes Neither for No, and 
   // words where it is saved as one (a Workday questionnaire, a report).
   const oneWord = applying(person({ neverWorkedForApplyingCompanies: true }), undefined, "contoso");
   assert.equal(proposals([field("Are you a current Con Toso employee? Current Con Toso Team Members should complete the application process via the internal Workday site.", { kind: "combobox" })], oneWord)[0]?.value, "No", "a current-employee question naming the company in two words is answered No");
+  // "What is your experience working at …?" with its statuses drawn only once
+  // opened (a Workday questionnaire, the applicant's question).
+  const experience = proposal("What is your experience working at Acme?");
+  assert.equal(experience?.value, "No", "an experience-working-at question is answered from the saved history");
+  assert.equal(pickOption(experience!, ["Select One", "No Experience at Acme", "Current Employee", "Current Contractor", "Past Employee", "Past Contractor"], (option) => option), "No Experience at Acme");
   // "Are you a previous Employee of …?" (an Eightfold form, a report): left to the AI step, which found no source.
   assert.equal(proposal("Are you a previous Employee of Acme or any of its subsidiaries?")?.value, "No", "a previous-employee question is answered from the saved history");
   // "…working as a contract or contingent worker at …?" (an Ashby form, a report), the company by its short name.

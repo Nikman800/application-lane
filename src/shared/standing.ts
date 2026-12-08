@@ -402,6 +402,11 @@ function companyFamily(field: Field, profile: Profile): Answer | undefined {
   }
   if (/\b(employee|contractor|worker)\b/.test(asked) && /^(are you|have you|were you)\b/.test(asked) && /\b(currently|an? current|have you been|were you)\b/.test(asked) && !/\b(referred|related|friend)/.test(asked))
     return yesNo("No", field);
+  // "What is your experience working at <Company>?" (a Workday questionnaire),
+  // its list "No Experience at <Company>", "Current Employee", "Past
+  // Employee"…, drawn only once opened: a No picks the first.
+  if (/^what (is|was) your (experience|history|employment history|status|relationship) (working |employed )?(at|with|for)\b/.test(asked) && !/\b(referred|related|friend)/.test(asked))
+    return yesNo("No", field);
   // Or worded "Are you currently working for <Company> outside of the United
   // States?" / "…for a <Company> Distributor or Pro Partner?" (Oracle's wingtip
   // form).
