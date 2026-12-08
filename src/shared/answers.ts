@@ -246,6 +246,11 @@ export function rankOption(
   // tie, and a tie is never chosen.
   if (!Object.values(qualifiedBinarySentences).some(sentences => sentences.some(sentence => norm(sentence) === text)) &&
       plainStance(proposal.value, optionText, proposal.question)) return 45;
+  // Or a No said as the sentence it makes: "I have not previously been
+  // employed at Contoso" (a Greenhouse list drawn only once opened, so the
+  // answer could not be worded for it beforehand). Two such options tie.
+  if (/^no$/i.test(proposal.value.trim()) &&
+      /^(i have never|i ve never|never|i have not|i haven t|i am not and have never)\b/.test(text)) return 45.5;
   if (proposal.decline && declines.test(text)) return 50;
   // A date as a list's academic season (one employer's "Spring 2027" for a May
   // 2027 graduation): January to May is spring, June to August

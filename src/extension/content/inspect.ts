@@ -456,9 +456,12 @@ export function inspect(): Observation {
   // application, even with the boxes for a new account's password on it
   // (Avature's one-page "Register" application, which also asked for the
   // degree, university, company and position title, was refused as a sign-in).
-  // The password boxes are still never written.
+  // The password boxes are still never written. A home address and how the
+  // applicant heard of the position are asked by an application, not a
+  // sign-in: iCIMS's first step puts Login and Password above the resume,
+  // phones and addresses, and with only "Resume" counted nothing was filled.
   const asksApplication = fields.filter((field) => field.kind !== "password" &&
-    /\b(degree|university|college|school|field of study|major|employer|company|position title|job title|resume|résumé|cv)\b/i.test(field.label)).length >= 2;
+    /\b(degree|university|college|school|field of study|major|employer|company|position title|job title|resume|résumé|cv|address|city|zip|postal code|hear about)\b/i.test(field.label)).length >= 2;
   const applicationContainer = submitsApplication || asksApplication || [...document.querySelectorAll('form[id*="application" i], form[class*="application" i], [data-automation-id="applicationPage"], .apply-flow-section')]
     .some(rendered);
   for (const field of fields) cs.seenFields.add(field.id);

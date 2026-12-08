@@ -1765,6 +1765,19 @@ test("an option carrying its own short code matches only on its full remaining t
   assert.equal(pick("Canada", ["United States +1", "Canada (+1)"]), "Canada (+1)");
 });
 
+// A Greenhouse list draws its options only once opened, so the profile's No to
+// "Have you previously been employed at Contoso…?" was looked for as "No" and
+// the list's "I have not previously been employed at Contoso" was refused.
+test("a bare No picks the one option that says it as a 'have not' sentence", () => {
+  const pick = (value: string, options: string[]) => pickOption({ value }, options, (o) => o);
+  const options = ["I have previously been employed at Contoso", "I have not previously been employed at Contoso"];
+  assert.equal(pick("No", options), "I have not previously been employed at Contoso");
+  assert.equal(pick("Yes", options), undefined);
+  // A list with a plain No still takes it, and two such sentences tie.
+  assert.equal(pick("No", ["No", "I have never worked here"]), "No");
+  assert.throws(() => pick("No", ["I have not worked here", "I have never applied here"]), /duplicate matching options/);
+});
+
 // A report: a required essay was left empty, and the card showed
 // the question in one line and why in another, under a label cut short.
 test("the reason a required question was left empty is paired with that question", () => {

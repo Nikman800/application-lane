@@ -10192,6 +10192,42 @@ test("an application form with new-account password boxes is filled, the passwor
   await page.close();
 });
 
+// iCIMS's first candidate step (in its in_iframe=1 page) puts a new account's
+// Login and Password above the contact details, phones and addresses. Only
+// "Resume" counted as an application question, so the shown password box made
+// the whole step a sign-in page and nothing was filled.
+test("an iCIMS profile step with login and password boxes fills its contact and address fields", async () => {
+  const row = (id: string, label: string, input: string) =>
+    `<div class="iCIMS_TableRow iCIMS_FieldRow_Inline iCIMS_FieldRow_${id} "><div class="iCIMS_InfoField iCIMS_InfoField_Candidate iCIMS_TableCell"><label tabindex="-1" id="label_${id}" for="${id}">${label}</label><span class="Field_Required"><span class="Field_RequiredStar">* </span></span></div><div class="iCIMS_InfoData iCIMS_InfoData_Candidate iCIMS_TableCell">${input}</div></div>`;
+  const text = (id: string, auto: string) =>
+    `<input type="text" id="${id}" name="${id}" class="iCIMS_Forms_Global customFieldContainer iCIMS_Forms_TextField iCIMS_Forms_Qnull iCIMS_Forms_RequiredField form-control" aria-required="true" i_required="true" maxlength="128" autocomplete="${auto}">`;
+  const password = (id: string) =>
+    `<input type="password" autocomplete="new-password" id="${id}" name="${id}" class="iCIMS_Forms_Global customFieldContainer iCIMS_Forms_PasswordField iCIMS_Forms_Qnull iCIMS_Forms_RequiredField form-control iCIMS_PassInput" maxlength="128" aria-required="true" i_required="true">`;
+  await context.route(`${origin}/jobs/4242/intern/candidate**`, (route) => route.fulfill({ contentType: "text/html",
+    body: `<!doctype html><title>Contoso: - Software Engineer Intern</title>
+      <form method="post" enctype="multipart/form-data" id="profileForm" name="profileForm">
+      <div role="group"><h2 class="iCIMS_SubHeader iCIMS_SubHeader_Candidate">Login/Password</h2><div class="iCIMS_ProfileFormTable iCIMS_Table">
+      ${row("PersonProfileFields.Login", "Login", text("PersonProfileFields.Login", "username"))}
+      ${row("PersonProfileFields.Password", "Password", password("PersonProfileFields.Password"))}
+      ${row("PersonProfileFields.PasswordConfirm", "Password (Re-enter)", password("PersonProfileFields.PasswordConfirm"))}
+      </div></div>
+      <div role="group"><h2 class="iCIMS_SubHeader iCIMS_SubHeader_Candidate">Contact Information</h2><div class="iCIMS_ProfileFormTable iCIMS_Table">
+      ${row("PersonProfileFields.FirstName", "First Name", text("PersonProfileFields.FirstName", "given-name"))}
+      ${row("PersonProfileFields.LastName", "Last Name", text("PersonProfileFields.LastName", "family-name"))}
+      ${row("PersonProfileFields.Email", "Email", text("PersonProfileFields.Email", "email"))}
+      ${row("-1_PersonProfileFields.AddressStreet1", "Address", text("-1_PersonProfileFields.AddressStreet1", "address-line1"))}
+      ${row("-1_PersonProfileFields.AddressCity", "City", text("-1_PersonProfileFields.AddressCity", "address-level2"))}
+      ${row("-1_PersonProfileFields.AddressZip", "ZIP/Postal Code", text("-1_PersonProfileFields.AddressZip", "postal-code"))}
+      </div></div></form>` }));
+  const page = await context.newPage();
+  await page.goto(`${origin}/jobs/4242/intern/candidate?from=login&in_iframe=1`);
+  await enqueue([page]);
+  await expect(page.locator('[id="PersonProfileFields.FirstName"]')).toHaveValue(profile.firstName, { timeout: 45000 });
+  await expect(page.locator('[id="PersonProfileFields.Password"]')).toHaveValue("");
+  await expect(page.locator('[id="PersonProfileFields.PasswordConfirm"]')).toHaveValue("");
+  await page.close();
+});
+
 // A checkbox beside a <label for="">: reading it built an
 // invalid selector, and the fill stopped with "0 fields filled".
 test("a checkbox beside a label with an empty for does not stop the fill", async () => {
