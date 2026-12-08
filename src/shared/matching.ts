@@ -415,7 +415,7 @@ export function deterministicAnswer(
   // The phone number's country, apart from the number: a code ("+44") or a
   // country list ("United Kingdom (+44)"). The code's country when one is
   // saved, else where the applicant lives.
-  if (/^(phone |mobile |telephone )?(country|dial(l?ing)?|calling) code$|^(phone|mobile|telephone) (country|prefix)( code)?$|^country( region)?( phone)? code$/.test(label)) {
+  if (phoneCodeQuestion.test(label)) {
     const residence = countryCode(geography, profile.country);
     const country = dialCountry(phone.code, residence) || residence;
     const code = phone.code || (country ? dialCodes[country] : undefined);
@@ -439,6 +439,9 @@ export function deterministicAnswer(
 }
 
 type Answer = Pick<Proposal, "value" | "choices" | "decline" | "numeric" | "scale">;
+
+// A question for the phone number's country code, apart from the number.
+const phoneCodeQuestion = /^(phone |mobile |telephone )?(country|dial(l?ing)?|calling) code$|^(phone|mobile|telephone) (country|prefix)( code)?$|^country( region)?( phone)? code$/;
 
 // The phone's country code and national number; an older profile kept the
 // code in the number.
@@ -2465,7 +2468,9 @@ function ownProposals(fields: Field[], profile: Profile): Proposal[] {
       };
     // Oracle's phone prefix list reads "+1 (United States)": no option is the
     // country alone, and the typed country left the number's prefix invalid.
-    if (!special && /combobox|select/.test(field.kind) && /^(phone |mobile |telephone )?(country|dial(l?ing)?|calling) code$|^(phone|mobile|telephone) (country|prefix)( code)?$/.test(normalize(field.label))) {
+    // One pattern with the rule above: Eightfold's second list, "Country
+    // Phone Code", got the country alone and matched none of its options.
+    if (!special && /combobox|select/.test(field.kind) && phoneCodeQuestion.test(normalize(field.label))) {
       const phone = phoneParts(profile);
       const residence = countryCode(geography, profile.country);
       const code = phone.code || ((dialCountry(phone.code, residence) || residence) ? dialCodes[dialCountry(phone.code, residence) || residence!] : undefined);
