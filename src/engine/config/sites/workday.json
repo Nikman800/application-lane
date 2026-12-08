@@ -41,9 +41,10 @@
     {
       "kind": "file",
       "label": "Cover letter",
-      "fieldPath": "//*[@role='group'][.//*[@data-automation-id='instructionalText'][contains(translate(normalize-space(.),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'cover letter')]]//button[@data-automation-id='select-files']",
+      "fieldPath": "//*[@role='group'][.//*[@data-automation-id='instructionalText'][contains(translate(normalize-space(.),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'cover letter')] or ./h4[contains(translate(normalize-space(.),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'cover letter')]]//button[@data-automation-id='select-files']",
       "labelPath": [
-        "ancestor::*[@role='group'][1]//*[@data-automation-id='instructionalText']"
+        "ancestor::*[@role='group'][1]//*[@data-automation-id='instructionalText']",
+        "ancestor::*[@role='group'][1]/h4"
       ],
       "inputTextPath": [
         "ancestor::*[@role='group'][1]//*[@data-automation-id='file-upload-item-name'][contains(translate(normalize-space(.),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'cover')]"

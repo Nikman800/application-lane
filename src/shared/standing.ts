@@ -382,8 +382,11 @@ function companyFamily(field: Field, profile: Profile): Answer | undefined {
   const key = employerWords(profile.applyingTo?.company || "").split(" ")[0];
   if (!key || key.length < 3) return;
   const asked = normalize(askedPart(field.label));
-  // "T-Mobile" reads "t mobile", and a company saved as one word is its key.
-  if (!asked.split(" ").includes(key) && !asked.replace(/\b(\w) (?=\w)/g, "$1").split(" ").includes(key)) return;
+  // "T-Mobile" reads "t mobile", and a company saved as one word is its key;
+  // so is one the question writes as two ("Con Toso" for "contoso").
+  const words = asked.split(" ");
+  if (!words.includes(key) && !asked.replace(/\b(\w) (?=\w)/g, "$1").split(" ").includes(key) &&
+    !words.some((word, index) => index > 0 && words[index - 1] + word === key)) return;
   if (/^(text|textarea|email|tel|number|url|date|datepicker)$/.test(field.kind)) return;
   if (/\b(status|relationship|affiliation) with\b/.test(asked) && /\b(related|affiliated) (companies|entities)|\bsubsidiar|\baffiliates\b/.test(asked)) {
     const never = field.options.filter((option) => /^never\b.*\b(employed|worked)\b/.test(normalize(option)));
@@ -397,7 +400,7 @@ function companyFamily(field: Field, profile: Profile): Answer | undefined {
     if (!own || normalize(own).split(" ").includes(key)) return;
     return yesNo("No", field);
   }
-  if (/\b(employee|contractor|worker)\b/.test(asked) && /^(are you|have you|were you)\b/.test(asked) && /\b(currently|have you been|were you)\b/.test(asked) && !/\b(referred|related|friend)/.test(asked))
+  if (/\b(employee|contractor|worker)\b/.test(asked) && /^(are you|have you|were you)\b/.test(asked) && /\b(currently|an? current|have you been|were you)\b/.test(asked) && !/\b(referred|related|friend)/.test(asked))
     return yesNo("No", field);
   // Or worded "Are you currently working for <Company> outside of the United
   // States?" / "…for a <Company> Distributor or Pro Partner?" (Oracle's wingtip

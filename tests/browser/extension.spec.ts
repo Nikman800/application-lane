@@ -3732,6 +3732,39 @@ test("Workday's shared uploader takes the cover letter after the résumé's uplo
   expect((await state()).applications[0].missing.join(" ")).not.toContain("Stale or mismatched");
 });
 
+// one employer's Workday: the cover letter is named only in the shared
+// uploader's heading ("Resume/CV/Cover Letter/Supporting Documents"), with no
+// instructions under it, and an Additional Attachments uploader follows.
+test("Workday's shared uploader takes the cover letter its heading names when it has no instructions", async () => {
+  const upload = (section: string, fkit: string, label: string) => `<div role="group" aria-labelledby="${section.replace(/ /g, "-")}-section"><h4 id="${section.replace(/ /g, "-")}-section">${section}</h4><div data-fkit-id="${fkit}--null"><p><div data-automation-id="formField-" data-fkit-id="${fkit}--attachments"><label id="${label}">Upload a file (5MB max)</label><div><div><div data-automation-id="attachments-FileUpload" aria-labelledby="${label}"><div><div data-automation-id="file-upload-drop-zone"><div>Drop files here</div><div><div>or</div><button type="button" data-automation-id="select-files" id="${fkit}--attachments"><span>Select files</span></button></div></div><input data-automation-id="file-upload-input-ref" type="file" multiple=""></div><div class="files"></div></div></div></div></div></p></div></div>`;
+  await context.route(`${atsOrigins[0]}/**`, (route) => route.fulfill({
+    contentType: "text/html",
+    body: `<!doctype html><main data-automation-id="applicationPage">
+      ${upload("Resume/CV/Cover Letter/Supporting Documents", "resumeAttachments", "label48")}
+      ${upload("Additional Attachments", "additionalAttachments", "label16")}
+      </main><script>
+      for (const input of document.querySelectorAll('input')) input.onchange = event => {
+        for (const file of event.target.files) {
+          const item = document.createElement('div'); item.dataset.automationId = 'file-upload-item';
+          const name = document.createElement('div'); name.dataset.automationId = 'file-upload-item-name'; name.textContent = file.name;
+          item.append(name); event.target.closest('[data-automation-id="attachments-FileUpload"]').querySelector('.files').append(item);
+        }
+        event.target.value = '';
+        event.target.closest('[role="group"]').querySelector('button').focus();
+      };
+      </script>`,
+  }));
+  const page = await context.newPage();
+  await page.goto(`${atsOrigins[0]}/en-US/acme/job/shared-documents-heading`);
+  await panel.bringToFront();
+  await background(page);
+  await enqueue([page]);
+  await expect.poll(async () => (await state()).applications[0]?.status, { timeout: 40_000 }).toMatch(/ready|awaiting-user/);
+  const shared = page.locator('[aria-labelledby="Resume/CV/Cover-Letter/Supporting-Documents-section"] .files');
+  await expect(shared).toContainText(/resume/i);
+  await expect(shared, "the cover letter goes into the uploader whose heading names it").toContainText(/cover/i);
+});
+
 // one employer's Workday: the same uploader under
 // "Candidate Attachments", its notice asking for "CV, Resume, Cover Letter".
 test("Workday's Candidate Attachments uploader takes the cover letter its notice asks for", async () => {
@@ -17362,7 +17395,7 @@ test("a SuccessFactors section about educational background gets a row for each 
         // As on one employer's form: the whole list opens on a click.
         const degrees = ['No Selection', 'Associates Degree', 'Bachelor in Business Administration', 'Bachelor of Arts', 'Bachelor of Science', 'Master of Science'];
         const schools = ['No Selection', 'A.T. Still University of Health Sciences Arizona School of D', 'Michigan College of Beauty - Troy', 'Michigan State University',
-          'Michigan Technological University', 'Middlebury College', 'Mississippi State University', 'Missouri State University', 'Montana State University', 'Montclair State University', 'Morehouse College', 'Mount Holyoke College', 'New Jersey Institute of Technology', 'New Mexico State University', 'New York University', 'North Carolina State University', 'North Dakota State University', 'Northeastern University', 'Northern Illinois University', 'Northwestern University', 'Oakland University', 'Oberlin College', 'Occidental College', 'Ohio State University', 'Ohio University', 'Oklahoma State University', 'Old Dominion University', 'Oregon State University', 'Pace University', 'Pacific Lutheran University', 'Pennsylvania College of Technology', 'Pennsylvania State University College of Medicine', 'Pennsylvania State University Dickinson Law', 'Pennsylvania State University Great Valley',
+          'Michigan Technological University', 'Middlebury College', 'Mississippi State University', 'Missouri State University', 'Montana State University', 'Montclair State University', 'Morehouse College', 'Mount Holyoke College', 'New Jersey Institute of Technology', 'New Mexico State University', 'New York University', 'North Carolina State University', 'North Dakota State University', 'Northern Illinois University', 'Northwestern University', 'Oakland University', 'Oberlin College', 'Occidental College', 'Ohio State University', 'Ohio University', 'Oklahoma State University', 'Old Dominion University', 'Oregon State University', 'Pace University', 'Pacific Lutheran University', 'Pennsylvania College of Technology', 'Pennsylvania State University College of Medicine', 'Pennsylvania State University Dickinson Law', 'Pennsylvania State University Great Valley',
           'Pennsylvania State University University Park Dietetic Internship', 'Pennsylvania State University-University Park', 'Other (Provide Name in Next Field)'];
         // Ten options at first, ten more each time the list is scrolled to its end.
         // Each list is named by the box it belongs to, as on SuccessFactors.
