@@ -264,6 +264,8 @@ test("an employer's 'current or former employee' list takes Neither for No, and 
   assert.equal(proposal("Are you a current employee at Acme? If yes, do not apply here. Instead, apply through Acme's Internal Career Hub.")?.value, "No");
   // "Are you a previous Employee of …?" (an Eightfold form, a report): left to the AI step, which found no source.
   assert.equal(proposal("Are you a previous Employee of Acme or any of its subsidiaries?")?.value, "No", "a previous-employee question is answered from the saved history");
+  // "…working as a contract or contingent worker at …?" (an Ashby form, a report), the company by its short name.
+  assert.equal(proposal("Are you currently working as a contract or contingent worker at AC Tech?", ["Yes", "No"])?.value, "No", "a current contingent-worker question is answered from the saved history");
   // Picked from the list as the site has it.
   assert.equal(pickOption(former!, ["Former Employee", "Former Contractor", "Neither"], (option) => option), "Neither");
   const pay = "Does the compensation range stated in the job posting align with your expectations for this position?";
