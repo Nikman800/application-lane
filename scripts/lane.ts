@@ -15,7 +15,8 @@
 //   npm run lane -- pair                a new pairing code for another browser
 // An application is named by the short id status shows, or by part of its
 // company or title.
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
+import { shipCommand, swapStaged } from "./lane-ship";
 import { existsSync, statSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -752,8 +753,53 @@ const repairContext = (): RepairContext => ({
   distBuild: () => readFile(join(packageRoot, "dist", "extension", "build.json"), "utf8").then((text) => JSON.parse(text), () => undefined),
 });
 
+// lane ship (scripts/lane-ship.ts): build, reload between fills, refill. A
+// checkout's command (it runs scripts/build.mjs). Each child's output is kept
+// and printed with its result, so parallel refills don't interleave.
+const runQuiet = (file: string, argv: string[], env: NodeJS.ProcessEnv = {}) =>
+  new Promise<{ code: number; output: string }>((resolve) => {
+    const child = spawn(process.execPath, [...argv], { cwd: packageRoot, env: { ...process.env, ...env } });
+    let output = "";
+    child.stdout.on("data", (chunk) => { output += chunk; });
+    child.stderr.on("data", (chunk) => { output += chunk; });
+    child.on("close", (code) => resolve({ code: code ?? 1, output: output.slice(-6000) }));
+    child.on("error", (error) => resolve({ code: 1, output: `${file}: ${error.message}` }));
+  });
+async function ship() {
+  const context = repairContext();
+  const ok = await shipCommand({
+    stateDir: dataDirectory,
+    words,
+    pid: process.pid,
+    snapshot,
+    find,
+    name,
+    send: context.send,
+    build: async () => {
+      await rm(join(packageRoot, "dist", "extension.next"), { recursive: true, force: true });
+      const result = await runQuiet("build", [join(packageRoot, "scripts", "build.mjs")], { LANE_EXTENSION_DIR: join(packageRoot, "dist", "extension.next") });
+      if (result.code) throw new Error(`The build failed:\n${result.output.split("\n").slice(-20).join("\n")}`);
+    },
+    swap: () => swapStaged(packageRoot),
+    refill: async (applicationId, reason) => {
+      const result = await runQuiet("refill", ["--import", "tsx", join(packageRoot, "scripts", "lane.ts"), "refill", applicationId, "--reason", reason, "--reload", "--json"]);
+      return { ok: result.code === 0, output: result.output.split("\n").slice(-30).join("\n") };
+    },
+    alive: (pid) => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch (error) {
+        return (error as NodeJS.ErrnoException).code === "EPERM";
+      }
+    },
+  })();
+  if (!ok) process.exitCode = 1;
+}
+
 const commands: Record<string, () => Promise<unknown>> = {
   add,
+  ship,
   pair,
   status,
   failures,
@@ -802,6 +848,9 @@ if (!run) {
   abandon <application> stop applying: any fill stops, and it moves to Abandoned
   reload              the extension takes its newest build (not while anything is being filled)
   refresh <application> reload its page, as after a reload (not while it is being filled)
+  ship [<application>…] [--reason repair|profile|page]
+                      build, load it between fills (queued fills held back meanwhile), then refill each
+                      one (sites in parallel); a second ship while one runs joins it
   repair <application> --report <id> | --capture <id> | --defect "<what>"
                       open a repair from what shows the problem (needs fixing)
   repair-next [<application>] [--json]  inspect the oldest actionable repair, or the named repair
