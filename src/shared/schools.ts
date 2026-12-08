@@ -60,6 +60,8 @@ export function schoolNames(name: string): string[] {
   const wordings = [...new Set([bare, ...(known.find((group) => group.some((other) => core(other) === own)) || [])])];
   const formal = wordings.filter((wording) => /\b(university|college|institute)\b/i.test(wording));
   return [
-    ...new Set([...wordings, ...formal.map((wording) => `The ${wording}`), ...formal.map((wording) => `${wording} Main Campus`)]),
+    // Then "University" shortened ("… STATE UNIV (ALL CAMPUSES)", a
+    // SuccessFactors School search that finds only what it is typed).
+    ...new Set([...wordings, ...formal.filter((wording) => /\bUniversity\b/.test(wording)).map((wording) => wording.replace(/\bUniversity\b/, "Univ")), ...formal.map((wording) => `The ${wording}`), ...formal.map((wording) => `${wording} Main Campus`)]),
   ].filter((wording) => plain(wording) !== plain(name));
 }

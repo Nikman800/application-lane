@@ -22,3 +22,9 @@ test("keeps IIT Delhi and IIT Madras distinct from IIT Bombay and from IIT on it
   assert.ok(!schoolNames("IIT Madras").includes("IIT Bombay"));
   assert.deepEqual(schoolNames("IIT"), []);
 });
+
+// A SuccessFactors School search finds only what is typed, and lists
+// "MICHIGAN STATE UNIV (ALL CAMPUSES)": the shortened name is tried early.
+test("a university's shortened name is among the first wordings tried", () => {
+  assert.ok(schoolNames("Michigan State University").slice(0, 2).includes("Michigan State Univ"), "the shortened name comes early");
+});
