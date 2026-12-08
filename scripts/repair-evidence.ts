@@ -74,6 +74,25 @@ type HarEntry = {
   response?: { status?: number; content?: { text?: string } };
 };
 
+// The fill's decisions (the interpreter's trace notes): each field it reached,
+// with what it meant to write and what the field showed, then how that key
+// ended and why. With --field, the fields whose question matches, and the
+// outcomes of their keys.
+export function decisions(events: TraceEvent[], match: (text: string) => boolean) {
+  const keys = new Set<string>();
+  return events.flatMap(({ t, data }): Record<string, unknown>[] => {
+    if (!data || (data.trace !== "field" && data.trace !== "outcome")) return [];
+    const key = String(data.key || "");
+    if (data.trace === "field") {
+      if (!match(String(data.label || "")) && !match(key)) return [];
+      keys.add(key);
+      return [{ ms: t, key, label: data.label, current: data.current, ...(data.invalid ? { invalid: true } : {}), values: data.values }];
+    }
+    if (!keys.has(key) && !match(key)) return [];
+    return [{ ms: t, key, status: data.status, ...(data.reason ? { reason: data.reason } : {}) }];
+  }).slice(-60);
+}
+
 export function summarizeEvidence(capture: Evidence, events: TraceEvent[], entries: HarEntry[], field = "", before?: Evidence) {
   const reads = (capture.frames || []).flatMap(({ observation }) => observation?.fields || []);
   const match = (text: string) => !field || text.toLowerCase().includes(field.toLowerCase());
@@ -87,8 +106,9 @@ export function summarizeEvidence(capture: Evidence, events: TraceEvent[], entri
       .map(({ label, section, index, value, valueText, invalid }) => ({ label, section, index, value: (valueText || value)?.slice(0, 300), invalid })),
     loading: (capture.frames || []).flatMap(({ observation }) => observation?.pendingFields || []),
     changedAfterReload: before ? persistedFieldChanges(before, capture).filter(({ label }) => match(label)) : undefined,
+    decisions: decisions(events, match),
     changes: events.flatMap(({ t, kind, data }) => {
-      if (!kind || !["value", "write", "navigation"].includes(kind) || !data) return [];
+      if (!kind || !["value", "write", "navigation"].includes(kind) || !data || data.trace) return [];
       const label = String(data.label || data.id || "");
       if (!match(label)) return [];
       const info = (key: string) => typeof data[key] === "string" ? data[key].slice(0, 180) : undefined;

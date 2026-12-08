@@ -2135,3 +2135,40 @@ test("a written value is read back: one the site emptied is not counted as fille
     { key: "city", status: "filled" },
   ]);
 });
+
+// The fill's recording showed only writes, so two SuccessFactors Status lists
+// it reached and left said nothing of why: the fixer guessed three times
+// before patching tracing in by hand (2026-12-08). Each field reached and each
+// outcome, with its reason, is now noted for the recording.
+test("the fill notes each field it reaches and how each key ended, with the reason", async () => {
+  await page.setContent(`<form id="application">
+    <label>First name <input id="first" value="Alex"></label>
+    <label>Last name <input id="last"></label>
+  </form>`);
+  await page.addScriptTag({ content: bundle });
+  // tsx names the functions it passes to the page with __name.
+  await page.addScriptTag({ content: "globalThis.__name ??= (f) => f;" });
+  const notes = await page.evaluate(async ({ globals }) => {
+    const config = {
+      ats: "Fixture", urls: ["https://jobs.example.test/*"], urlsExcluded: [], embeddedPaths: [], pathsExcluded: [],
+      containerPath: [".//form[@id='application']"], containerRequired: true, defaultMethod: "default",
+      submitButtonPaths: [], submittedSuccessPaths: [], trackedInputSelectors: [],
+      inputSelectors: [["first_name", [".//input[@id='first']"]], ["last_name", [".//input[@id='last']"]]],
+    };
+    const profile = { revision: 1, confirmed: true, firstName: "Alex", lastName: "Rivera", email: "", phone: "", city: "", state: "", country: "",
+      address: "", postalCode: "", linkedin: "", website: "", facts: [], work: [], education: [], answers: [] };
+    const notes: Record<string, unknown>[] = [];
+    await (window as any).ConfigEngine.interpretConfig(document, "https://jobs.example.test/apply", config, globals, profile, {
+      note: (data: Record<string, unknown>) => notes.push(data),
+      // The first name was put there by the site (a parsed resume).
+      isReplaceable: (element: Element) => element.id === "first",
+    });
+    return notes.filter((note) => note.trace);
+  }, { globals });
+  assert.deepEqual(notes, [
+    { trace: "field", key: "first_name", label: "First name", current: "Alex", values: ["Alex"] },
+    { trace: "outcome", key: "first_name", status: "skipped", reason: "The site's value is already right." },
+    { trace: "field", key: "last_name", label: "Last name", current: "", values: ["Rivera"] },
+    { trace: "outcome", key: "last_name", status: "filled" },
+  ], "each field reached and each outcome is noted, with its reason");
+});

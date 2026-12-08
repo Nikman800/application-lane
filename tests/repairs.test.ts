@@ -372,6 +372,22 @@ test("a field the fill could not pick but that reads a value the site accepts is
   assert.ok(found.userActions.some((action) => action.startsWith('Check "Location": it reads "United States"')));
 });
 
+test("lane evidence lists the fill's decisions for a field apart from its writes", () => {
+  const events = [
+    { t: 10, kind: "write", data: { trace: "field", key: "graduated", label: "Status", current: "Completed", invalid: true, values: ["Graduated", "Completed"] } },
+    { t: 11, kind: "write", data: { trace: "outcome", key: "graduated", status: "skipped", reason: "The site's value is already right." } },
+    { t: 12, kind: "write", data: { trace: "field", key: "city", label: "City", current: "", values: ["Contoso"] } },
+    { t: 13, kind: "write", data: { trace: "outcome", key: "city", status: "filled" } },
+    { t: 14, kind: "value", data: { label: "Status", value: "Completed", cause: "site" } },
+  ];
+  const summary = summarizeEvidence({ id: "c" }, events, [], "Status");
+  assert.deepEqual(summary.decisions, [
+    { ms: 10, key: "graduated", label: "Status", current: "Completed", invalid: true, values: ["Graduated", "Completed"] },
+    { ms: 11, key: "graduated", status: "skipped", reason: "The site's value is already right." },
+  ]);
+  assert.deepEqual(summary.changes.map((change) => change.kind), ["value"], "decisions are not listed as writes");
+});
+
 // A form refilled ten times kept only its last three captures, and the one a
 // release was verified on was gone six minutes later (2026-12-08).
 test("captures a repair names are kept past the per-page limit, until it has been handed back a while", async () => {

@@ -2334,6 +2334,22 @@ export async function interpretConfig(
     },
   };
   const results: FillStatus[] = [];
+  // The fill's decisions, in its recording (lane evidence lists them): every
+  // field it reached with what it meant to write and what the field showed,
+  // and every outcome with its reason. A recording otherwise showed only
+  // writes, so a field the fill reached and left told nothing of why: the
+  // fixer guessed three times at two SuccessFactors Status lists, then patched
+  // tracing in by hand and found in a minute that "already shows one of my
+  // answers" had ended them while the site still rejected the value
+  // (2026-12-08). Every push of an outcome, here or in applyChoice, is noted.
+  const pushResult = results.push.bind(results);
+  results.push = (...items: FillStatus[]) => {
+    for (const item of items) {
+      const reason = "reason" in item ? item.reason : undefined;
+      options.note?.({ trace: "outcome", key: item.key, status: item.status, ...(reason ? { reason: reason.slice(0, 160) } : {}) });
+    }
+    return pushResult(...items);
+  };
   const notMatched = "No configured selector matched.";
 
   // Country first on Workday, Greenhouse and Ashby: a site
@@ -2624,6 +2640,14 @@ export async function interpretConfig(
         state.lastStatus = "skipped";
         continue;
       }
+      options.note?.({
+        trace: "field",
+        key,
+        label: questionText(element).replace(/\s+/g, " ").trim().slice(0, 80) || undefined,
+        current: textValue(element).trim().slice(0, 60),
+        ...(siteInvalid(element) ? { invalid: true } : {}),
+        values: values.slice(0, 4).map((value) => value.slice(0, 40)),
+      });
       if (!selector.allowReuse) used.add(element);
       if (options.isLocked?.(element)) {
         state.lastReason = "Field is locked by a trusted user edit.";
