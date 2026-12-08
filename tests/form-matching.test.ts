@@ -2841,6 +2841,9 @@ test("Riot Games' Greenhouse lists: Other as None of the above, a business-fluen
   // The box after it names the source.
   const info = field("If applicable, please provide info.", { id: "info", kind: "text", required: false });
   assert.equal(proposals([{ ...hear, kind: "select", options: headed, value: "Job Board - Other" }, info], speaker).find((p) => p.fieldId === "info")?.value, "Application Lane");
+  // Or "Select additional source details, if applicable" after a plain Other.
+  const details = field("Select additional source details, if applicable", { id: "details", kind: "text" });
+  assert.equal(proposals([{ ...hear, kind: "select", options: ["Job Board Listing", "Other", "Referral"], value: "Other" }, details], speaker).find((p) => p.fieldId === "details")?.value, "Application Lane");
   // A multi-select of languages: the fluent one, never the basic one.
   const fluent = field("In which language(s) are you business fluent?", { id: "fluent", kind: "combobox" });
   const languages = proposals([fluent], speaker)[0];

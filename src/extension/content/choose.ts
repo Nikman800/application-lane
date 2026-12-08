@@ -10,7 +10,7 @@ import { writable, rendered, wfnDropdown } from "../semantics";
 import { siteInvalid } from "../../engine/page/invalid";
 import { pickOption } from "../../shared/answers";
 import { searchSiteList } from "../../engine/runtime";
-import { fillClick } from "../../engine/page/click-gate";
+import { clickPointAllowed, fillClick } from "../../engine/page/click-gate";
 import { cs } from "./state";
 import { attentionSpan, documentId, fieldLabel, ownedAutocompleteSearches, records, userAttention } from "./tracking";
 import { Command, RecordEntry, legacyReactSelect, listButton, pause, requestTrustedType } from "./core";
@@ -562,9 +562,7 @@ export async function selectCustom(
                 // option, as the applicant would. The list is
                 // drawn again as it opens: the option shown now is clicked.
                 const shown = (document.getElementById(option.id) as HTMLElement | null) || option;
-                shown.scrollIntoView({ block: "nearest" });
-                await pause(100);
-                const box = shown.getBoundingClientRect();
+                const box = await optionBox(shown);
                 if (!box.width || !box.height) throw new Error("The dropdown did not highlight the option. Choose it manually.");
                 // Its list is drawn elsewhere on the page: the click there is
                 // this write's, not the applicant's.
@@ -646,9 +644,7 @@ export async function selectCustom(
               else {
                 // Down lit nothing (one employer's screening Gender and Race): a real click on the entry instead.
                 const entry = deepOption(shadowed[target]) || shadowed[target];
-                entry.scrollIntoView({ block: "nearest" });
-                await pause(100);
-                const box = entry.getBoundingClientRect();
+                const box = await optionBox(entry);
                 if (window !== window.top || !box.width || !box.height || !allowed())
                   throw new Error("The dropdown did not highlight the option. Choose it manually.");
                 await requestTrustedType(element, { applicationId: cs.applicationId, operation: cs.operation, documentId }, "", 0, keys.signal, allowed, false, 0, false,
@@ -917,6 +913,24 @@ export async function selectCustom(
     // Only release focus this selection took; never focus the user moved.
     if (ownsFocus && document.activeElement === element) element.blur();
   }
+}
+// The box of a menu option about to take a real click. An option drawn under
+// the page's sticky footer or header (a list opened near the bottom of
+// SmartRecruiters' screening page: its Next button lay over it) would have the
+// click refused, so one whose point is refused is scrolled to the middle of the
+// view and read again; still refused, once more. The refusal itself stays.
+async function optionBox(option: Element): Promise<DOMRect> {
+  option.scrollIntoView({ block: "nearest" });
+  await pause(100);
+  let box = option.getBoundingClientRect();
+  for (let attempt = 0; attempt < 2 && box.width && box.height; attempt++) {
+    const point = { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
+    if (clickPointAllowed(point, option.ownerDocument)) break;
+    option.scrollIntoView({ block: "center" });
+    await pause(250);
+    box = option.getBoundingClientRect();
+  }
+  return box;
 }
 // Checks a native checkbox or radio with a click, as a person does: React
 // forms keep their own state and learn of a choice only from its click.

@@ -2921,7 +2921,10 @@ function hearAboutSpecify(field: Field, fields: Field[], profile: Profile): stri
   if (!/^(please specify|specify|if other|other|if other please specify|please specify other|other please specify|if you selected other)\b/.test(label) && !/\bplease specify\b/.test(label) &&
       !(/^if\b.*\bother\b/.test(label) && /\b(specify|provide (more |further |additional )?details?|explain|tell us more|describe|elaborate)\b/.test(label)) &&
       // "If applicable, please provide info." under an iCIMS source list.
-      !/^if applicable,? (please )?(provide|give|enter|specify)( more| further| additional)? (info|information|details?)\b/.test(label)) return undefined;
+      !/^if applicable,? (please )?(provide|give|enter|specify)( more| further| additional)? (info|information|details?)\b/.test(label) &&
+      // "Select additional source details, if applicable" (an iCIMS text box,
+      // required, right after its source list).
+      !/^(select |enter |provide )?(additional |more )?source details?\b/.test(label)) return undefined;
   const at = fields.indexOf(field);
   const before = fields.slice(Math.max(0, at - 3), at).reverse().find((other) => hearQuestion.test(normalize(other.question || other.label)));
   // Its Other, however the list words it ("Job Board - Other", "Other Job Board").

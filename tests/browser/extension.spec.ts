@@ -20720,6 +20720,60 @@ test("SmartRecruiters' screening lists and slotted Yes/No choices are answered",
   expect(await tags("question_past")).toEqual(["Not Applicable"]);
 });
 
+// SmartRecruiters' screening page: a list opened near the bottom of the long
+// page draws its options under the sticky footer holding Next. The pick is a
+// real click, which is refused where it would land on Next; the option is
+// scrolled to the middle of the view first, and Next is never pressed.
+test("SmartRecruiters' list opened under the sticky Next footer is picked after scrolling, and Next is never clicked", async () => {
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, veteranStatus: "No" } });
+  await context.route(`${smartRecruitersOrigin}/**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><title>Screening</title><style>footer{position:fixed;bottom:0;left:0;right:0;height:120px;background:#eee}</style>
+      <main><div style="height:1500px"></div><form onsubmit="return false"><div id="veteran-slot"></div></form><div style="height:1200px"></div></main>
+      <footer><button type="button" id="next" style="width:100%;height:100%" onclick="window.nextClicks = (window.nextClicks || 0) + 1">Next</button></footer>
+      <script>{
+        customElements.define("spl-select-option", class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: "open" }).innerHTML = '<div role="option" tabindex="-1" aria-selected="false" style="height:36px"><slot></slot></div>'; } });
+        const label = "If you believe you belong to any of the categories of protected veterans listed above, please indicate by checking the appropriate box below.";
+        const names = ["I identify as one or more of the classifications of protected veteran listed above", "I am not a protected veteran", "I prefer not to specify"];
+        const box = document.createElement("spl-autocomplete");
+        box.id = "question_veteran";
+        const root = box.attachShadow({ mode: "open" });
+        root.innerHTML = '<label for="question_veteran">' + label + '</label><div class="trigger"></div><div id="menu-veteran" role="listbox" hidden></div>';
+        const field = document.createElement("spl-input");
+        field.attachShadow({ mode: "open" }).innerHTML = '<input id="question_veteran" type="text" role="combobox" aria-label="' + label + '" aria-controls="menu-veteran" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-required="true">';
+        root.querySelector(".trigger").append(field);
+        document.getElementById("veteran-slot").append(box);
+        const input = field.shadowRoot.querySelector("input");
+        const menu = root.querySelector('[role="listbox"]');
+        // The list opens on Down; the keys light nothing, only a click on an option picks it.
+        const open = () => {
+          if (!menu.hidden) return;
+          menu.innerHTML = names.map((name) => '<spl-select-option><span>' + name + '</span></spl-select-option>').join("");
+          menu.hidden = false; input.setAttribute("aria-expanded", "true");
+        };
+        input.addEventListener("keydown", (event) => { if (event.key === "ArrowDown") { event.preventDefault(); open(); } });
+        input.addEventListener("click", open);
+        menu.addEventListener("click", (event) => {
+          const option = event.composedPath().find((node) => node.localName === "spl-select-option");
+          if (!option) return;
+          input.value = option.textContent.trim(); menu.hidden = true; input.setAttribute("aria-expanded", "false");
+        });
+        document.addEventListener("mousedown", (event) => { if (!event.composedPath().includes(box)) { menu.hidden = true; input.setAttribute("aria-expanded", "false"); } });
+      }</script>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${smartRecruitersOrigin}/oneclick-ui/company/Acme/publication/1/screening`);
+  await page.evaluate(() => window.scrollTo(0, 1500 + 40 - innerHeight + 130));
+  await panel.bringToFront();
+  await background(page);
+  await enqueue([page]);
+  const value = () => page.evaluate(() => document.getElementById("question_veteran")!.shadowRoot!.querySelector("spl-input")!.shadowRoot!.querySelector("input")!.value);
+  await expect.poll(value, { timeout: 45_000, message: "the veteran list was not picked from under the sticky footer" }).toBe("I am not a protected veteran");
+  expect(await page.evaluate(() => (window as unknown as { nextClicks?: number }).nextClicks || 0)).toBe(0);
+});
+
 // one employer's Workday form: a language row asks
 // for an overall level named "All" beside Reading; Reading was filled and All
 // was left.
