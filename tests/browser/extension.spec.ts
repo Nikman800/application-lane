@@ -1491,6 +1491,83 @@ test("a captured Workday Work History (Optional) section adds and fills each job
   await expect(schools.nth(1)).toHaveValue("Contoso University", { timeout: 30_000 });
 });
 
+// A Workday tenant titles its sections "Job History/Work Experience",
+// "Education/Schooling" and "Websites (Social Media)", and labels their groups
+// after that ("Job-History/Work-Experience-section", "...-1-panel",
+// "Websites-(Social-Media)-1-panel"). None of their Add buttons was pressed:
+// no job, school or link was added.
+test("Workday sections titled Job History/Work Experience, Education/Schooling and Websites (Social Media) add a row for each entry", async () => {
+  const workdayOrigin = atsOrigins[0];
+  const work = [
+    { organization: "Acme", title: "Software Engineer Intern", location: "Phoenix, AZ", details: "Built TypeScript services.", startDate: "2025-05", endDate: "2025-08" },
+    { organization: "Contoso", title: "Research Assistant", location: "State College, PA", details: "Ran experiments.", startDate: "2024-01", endDate: "2024-12" },
+  ];
+  const education = [
+    { organization: "Penn State", title: "Master of Science", fieldOfStudy: "Data Science", startDate: "2025-08", endDate: "2027-05", location: "State College, PA", details: "" },
+    { organization: "Virginia Tech", title: "Bachelor of Science", fieldOfStudy: "Computer Science", startDate: "2021-08", endDate: "2025-05", location: "Blacksburg, VA", details: "" },
+  ];
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, work, education, linkedin: "", github: "github.com/example", website: "https://example.dev" } });
+  await context.route(`${workdayOrigin}/**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><main><div data-automation-id="applyFlowMyExpPage">
+        <div role="group" aria-labelledby="Job-History/Work-Experience-section" id="work">
+          <h4 id="Job-History/Work-Experience-section">Job History/Work Experience</h4>
+          <div class="add"><div><button data-automation-id="add-button">Add</button></div></div>
+        </div>
+        <div role="group" aria-labelledby="Education/Schooling-section" id="education">
+          <h4 id="Education/Schooling-section">Education/Schooling</h4>
+          <div class="add"><div><button data-automation-id="add-button">Add</button></div></div>
+        </div>
+        <div role="group" aria-labelledby="Websites-(Social-Media)-section" id="websites">
+          <h4 id="Websites-(Social-Media)-section">Websites (Social Media)</h4>
+          <div class="add"><div><button data-automation-id="add-button">Add</button></div></div>
+        </div>
+      </div></main><script>
+        let next = 10;
+        const field = (row, name, label, control) =>
+          '<div data-automation-id="formField-' + name + '" data-fkit-id="' + row + '--' + name + '"><label for="' + row + '--' + name + '">' + label + '</label><div>' + control + '</div></div>';
+        const add = (section, title, prefix, fields) => {
+          const number = section.querySelectorAll(':scope > [role="group"]').length + 1;
+          const row = prefix + next++;
+          const panel = document.createElement('div');
+          panel.setAttribute('role', 'group');
+          panel.setAttribute('aria-labelledby', title + '-' + number + '-panel');
+          panel.innerHTML = '<div><h5 id="' + title + '-' + number + '-panel">' + title.replaceAll('-', ' ') + ' ' + number + '</h5><button>Delete</button></div><div data-fkit-id="' + row + '--null">' + fields(row) + '</div>';
+          section.insertBefore(panel, section.querySelector('.add'));
+          section.querySelector('[data-automation-id="add-button"]').textContent = 'Add Another';
+        };
+        document.querySelector('#work [data-automation-id="add-button"]').addEventListener('click', () =>
+          add(document.querySelector('#work'), 'Job-History/Work-Experience', 'workExperience-', (row) =>
+            field(row, 'jobTitle', 'Job Title', '<input type="text" id="' + row + '--jobTitle" name="jobTitle">') +
+            field(row, 'companyName', 'Company', '<input type="text" id="' + row + '--companyName" name="companyName">')));
+        document.querySelector('#education [data-automation-id="add-button"]').addEventListener('click', () =>
+          add(document.querySelector('#education'), 'Education/Schooling', 'education-', (row) =>
+            field(row, 'schoolName', 'School or University', '<input type="text" id="' + row + '--schoolName" name="schoolName">')));
+        document.querySelector('#websites [data-automation-id="add-button"]').addEventListener('click', () =>
+          add(document.querySelector('#websites'), 'Websites-(Social-Media)', 'webAddress-', (row) =>
+            field(row, 'url', 'URL', '<input type="text" id="' + row + '--url" name="url" aria-required="true">')));
+      </script>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${workdayOrigin}/en-US/acme/job/job-history-work-experience`);
+  await panel.bringToFront();
+  await background(page);
+  await enqueue([page]);
+  const jobs = page.locator('#work > [role="group"]');
+  await expect(jobs).toHaveCount(2, { timeout: 30_000 });
+  await expect(jobs.nth(0).locator('input[name="companyName"]')).toHaveValue("Acme", { timeout: 30_000 });
+  await expect(jobs.nth(1).locator('input[name="companyName"]')).toHaveValue("Contoso", { timeout: 30_000 });
+  const schools = page.locator('#education > [role="group"] input[name="schoolName"]');
+  await expect(schools).toHaveCount(2, { timeout: 30_000 });
+  await expect(schools.nth(0)).toHaveValue("Penn State", { timeout: 30_000 });
+  await expect(schools.nth(1)).toHaveValue("Virginia Tech", { timeout: 30_000 });
+  const links = page.locator('#websites > [role="group"] input[name="url"]');
+  await expect(links).toHaveCount(2, { timeout: 30_000 });
+  expect(await links.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value))).toEqual(["https://github.com/example", "https://example.dev"]);
+});
+
 // Another Workday titles the work history "Professional Experience"
 // ("Professional-Experience-section", "...-1-panel"): its Add button was
 // never pressed and no job was added (report d547e945).

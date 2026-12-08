@@ -352,14 +352,14 @@
             ]
           ],
           "containerPath": [
-            ".//div[@role='group'][starts-with(@aria-labelledby,'Work-Experience-') or starts-with(@aria-labelledby,'Work-History-') or starts-with(@aria-labelledby,'Professional-Experience-')][contains(@aria-labelledby,'-%NUMBER0%-panel')]",
+            ".//div[@role='group'][starts-with(@aria-labelledby,'Work-Experience-') or contains(@aria-labelledby,'/Work-Experience-') or starts-with(@aria-labelledby,'Work-History-') or starts-with(@aria-labelledby,'Professional-Experience-')][contains(@aria-labelledby,'-%NUMBER0%-panel')]",
             ".//*[@data-automation-id='workExperience-%NUMBER0%']"
           ],
           "addButtonPath": [
-            ".//div[@role='group'][starts-with(@aria-labelledby,'Work-Experience-') or starts-with(@aria-labelledby,'Work-History-') or starts-with(@aria-labelledby,'Professional-Experience-')][contains(@aria-labelledby,'-section')]//button[@data-automation-id='add-button']"
+            ".//div[@role='group'][starts-with(@aria-labelledby,'Work-Experience-') or contains(@aria-labelledby,'/Work-Experience-') or starts-with(@aria-labelledby,'Work-History-') or starts-with(@aria-labelledby,'Professional-Experience-')][contains(@aria-labelledby,'-section')]//button[@data-automation-id='add-button']"
           ],
           "confirmAddedPath": [
-            ".//div[@role='group'][starts-with(@aria-labelledby,'Work-Experience-') or starts-with(@aria-labelledby,'Work-History-') or starts-with(@aria-labelledby,'Professional-Experience-')][contains(@aria-labelledby,'-%NUMBER0%-panel')]",
+            ".//div[@role='group'][starts-with(@aria-labelledby,'Work-Experience-') or contains(@aria-labelledby,'/Work-Experience-') or starts-with(@aria-labelledby,'Work-History-') or starts-with(@aria-labelledby,'Professional-Experience-')][contains(@aria-labelledby,'-%NUMBER0%-panel')]",
             ".//*[@data-automation-id='workExperience-%NUMBER0%']"
           ]
         }
@@ -519,14 +519,14 @@
             ]
           ],
           "containerPath": [
-            ".//div[@role='group'][starts-with(@aria-labelledby,'Education-')][contains(@aria-labelledby,'-%NUMBER0%-panel')]",
+            ".//div[@role='group'][starts-with(@aria-labelledby,'Education-') or starts-with(@aria-labelledby,'Education/')][contains(@aria-labelledby,'-%NUMBER0%-panel')]",
             ".//*[@data-automation-id='education-%NUMBER0%']"
           ],
           "addButtonPath": [
-            ".//div[@role='group'][starts-with(@aria-labelledby,'Education-')][contains(@aria-labelledby,'-section')]//button[@data-automation-id='add-button']"
+            ".//div[@role='group'][starts-with(@aria-labelledby,'Education-') or starts-with(@aria-labelledby,'Education/')][contains(@aria-labelledby,'-section')]//button[@data-automation-id='add-button']"
           ],
           "confirmAddedPath": [
-            ".//div[@role='group'][starts-with(@aria-labelledby,'Education-')][contains(@aria-labelledby,'-%NUMBER0%-panel')]",
+            ".//div[@role='group'][starts-with(@aria-labelledby,'Education-') or starts-with(@aria-labelledby,'Education/')][contains(@aria-labelledby,'-%NUMBER0%-panel')]",
             ".//*[@data-automation-id='education-%NUMBER0%']"
           ]
         }
@@ -770,15 +770,15 @@
             ]
           ],
           "containerPath": [
-            ".//div[@role='group'][@aria-labelledby='Websites-%NUMBER0%-panel']",
+            ".//div[@role='group'][@aria-labelledby='Websites-%NUMBER0%-panel' or (starts-with(@aria-labelledby,'Websites-(') and contains(@aria-labelledby,')-%NUMBER0%-panel'))]",
             ".//div[@role='group'][@aria-labelledby='LinkedIn-%NUMBER0%-panel']",
             ".//*[@data-automation-id='websitePanelSet-%NUMBER0%']"
           ],
           "addButtonPath": [
-            ".//div[@role='group'][@aria-labelledby='Websites-section' or @aria-labelledby='LinkedIn-section']//button[@data-automation-id='add-button']"
+            ".//div[@role='group'][@aria-labelledby='Websites-section' or (starts-with(@aria-labelledby,'Websites-(') and contains(@aria-labelledby,')-section')) or @aria-labelledby='LinkedIn-section']//button[@data-automation-id='add-button']"
           ],
           "confirmAddedPath": [
-            ".//div[@role='group'][@aria-labelledby='Websites-%NUMBER0%-panel']",
+            ".//div[@role='group'][@aria-labelledby='Websites-%NUMBER0%-panel' or (starts-with(@aria-labelledby,'Websites-(') and contains(@aria-labelledby,')-%NUMBER0%-panel'))]",
             ".//div[@role='group'][@aria-labelledby='LinkedIn-%NUMBER0%-panel']",
             ".//*[@data-automation-id='websitePanelSet-%NUMBER0%']"
           ]
