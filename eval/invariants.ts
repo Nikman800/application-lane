@@ -149,7 +149,8 @@ const monthNames = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/
 const shapes: Shape[] = [
   { asks: /\be-?mail\b/i, except: /\b(opt|consent|subscribe|receive|send)\b/i, fits: (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), wants: "an email address" },
   {
-    asks: /\b(phone|mobile|cell|telephone)\b/i,
+    // Not a company's name ("Employed by Acme-Mobile?" asks Yes or No).
+    asks: /(?<![\w-])(phone|mobile|cell|telephone)\b/i,
     except: /\b(type|device|extension|ext|country|code|consent|text messages?|sms|opt)\b/i,
     fits: (v) => (v.match(/\d/g) || []).length >= 7 && !/[a-z]{3,}/i.test(v.replace(/\b(ext|x)\b/gi, "")),
     wants: "a phone number",
