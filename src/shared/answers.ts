@@ -155,6 +155,15 @@ export function rankOption(
   if (text === norm(proposal.value)) return 0.5;
   const choice = (proposal.choices || []).findIndex((c) => norm(c) === text);
   if (choice >= 0) return 1 + choice;
+  // A list that letters its options ("(a) U.S. citizen or national of the
+  // United States", a Greenhouse form, a report): the same, after its letter.
+  const lettered = optionText.match(/^\s*\(?[a-z]\)\s+(.+)$/i)?.[1];
+  if (lettered) {
+    const bare = norm(lettered);
+    if (bare === norm(proposal.value)) return 0.75;
+    const at = (proposal.choices || []).findIndex((c) => norm(c) === bare);
+    if (at >= 0) return 1.25 + at;
+  }
   // A street search's listing is the whole address ("100 EAST MILL WAY,
   // FLAGSTAFF, ARIZONA"), with directions and suffixes spelled out (Oracle's
   // Address Line 1). The saved street with its city (and state,
@@ -295,7 +304,8 @@ export function rankOption(
     const n = proposal.numeric;
     // A note of the scale after it, "3.6 or above (out of 4.0)": a GPA is
     // answered on 4 (matching.ts), so only that scale's note is set aside.
-    optionText = optionText.replace(/\s*\(\s*out of 4(?:\.0+)?\s*\)\s*$/i, "");
+    // Or without brackets: "3.8 out of 4.0" (a Greenhouse GPA list).
+    optionText = optionText.replace(/\s*\(\s*out of 4(?:\.0+)?\s*\)\s*$/i, "").replace(/\s+out of 4(?:\.0+)?\s*$/i, "");
     // With its unit after it or not: one employer's "1–2 years", "Less than 1
     // year" and "5+ years" read as no option for 1.
     const unit = "(?:\\s*(?:years?|yrs?|months?|hours?|hrs?)(?:\\s+of\\s+experience)?)?";

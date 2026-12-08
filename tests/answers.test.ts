@@ -2120,6 +2120,11 @@ test("a GPA between a list's tenths takes the one below it, never above", () => 
   assert.equal(pick("3.99"), "3.9");
   assert.equal(pick("4.0"), "4.0");
   assert.equal(pick("2.7"), "3.0 or under");
+  // Each with its scale after it (a Greenhouse GPA list, a report: it was left).
+  const outOf = ["Other/Not Applicable", "4.0 out of 4.0", "3.9 out of 4.0", "3.8 out of 4.0", "3.7 out of 4.0", "3.0 out of 4.0", "Below 3.0 out of 4.0"];
+  const scaled = (value: string) => pickOption({ value, numeric: Number(value), scale: 4 }, outOf, (option) => option);
+  assert.equal(scaled("3.84"), "3.8 out of 4.0", "a GPA takes its tenth when each option names the scale");
+  assert.equal(scaled("2.7"), "Below 3.0 out of 4.0");
 });
 
 // one employer's Greenhouse questions: a GPA list noting its scale
@@ -2320,4 +2325,30 @@ test("a question about the posting's requirements is sent the saved education", 
     field("Do you have at least the basic job requirements listed for this position on the posted job description?", { id: "basic", kind: "combobox" }),
   ]);
   assert.ok(sources.some((source) => source.id === "education.1" && source.text.includes("2027-12")), "the degree and its end date were not sent");
+});
+
+// A Greenhouse form's lists drawn only once opened (a report): a U.S.
+// citizen's authorization, its lettered citizenship statuses, and the
+// applicant's Yes matched none of their sentences.
+test("a citizen's authorization and citizenship take a list's sentence and lettered options", async () => {
+  const { proposals } = await import("../src/shared/matching");
+  const citizen = profileSchema.parse({ ...profile, workAuthorization: [{ country: "US", status: "citizen", needsSponsorship: false }], applyingTo: { country: "US" } });
+  const list = (label: string) => ({ id: label, label, kind: "combobox", value: "", required: true, revision: 1, protected: false, options: [], accept: "", invalid: false, section: "", index: 0 }) as Field;
+  const pick = (label: string, options: string[]) => {
+    const proposal = proposals([list(label)], citizen)[0];
+    return proposal && pickOption(proposal, options, (option) => option);
+  };
+  assert.equal(pick("Are you legally authorized to work in the United States?", [
+    "I am authorized to work in the United States for any employer",
+    "I am authorized to work in the United States for my present employer only",
+    "I require sponsorship to work in the United States",
+    "I am not authorized to work in the United States",
+    "My status to work in the United States is unknown",
+  ]), "I am authorized to work in the United States for any employer", "a citizen is authorized for any employer");
+  assert.equal(pick("Citizenship Status", [
+    "(a) U.S. citizen or national of the United States",
+    "(b) U.S. lawful permanent resident",
+    "(c) Refugee under 8 U.S.C. 1157",
+    "(f) Other (please explain)",
+  ]), "(a) U.S. citizen or national of the United States", "a lettered citizen option is the citizen's");
 });

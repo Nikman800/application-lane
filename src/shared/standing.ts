@@ -285,7 +285,7 @@ function yesNo(answer: "Yes" | "No", field: Field): Answer {
 
 // The ways a list of statuses words a citizen. (JazzHR's own list puts
 // citizens and permanent residents together, an employer.)
-export const citizenWordings = ["U.S. Citizen", "US Citizen", "United States Citizen", "Citizen", "A citizen of the U.S.", "A citizen of the United States", "Citizen of the U.S.", "Citizen of the United States", "A U.S. citizen", "U.S. Citizen or National", "A United States citizen or national", "A U.S. citizen or national", "I am a U.S. Citizen/Permanent Resident", "U.S. Citizen/Permanent Resident", "U.S. Citizen or Permanent Resident"];
+export const citizenWordings = ["U.S. Citizen", "US Citizen", "United States Citizen", "Citizen", "A citizen of the U.S.", "A citizen of the United States", "Citizen of the U.S.", "Citizen of the United States", "A U.S. citizen", "U.S. Citizen or National", "A United States citizen or national", "A U.S. citizen or national", "U.S. citizen or national of the United States", "I am a U.S. Citizen/Permanent Resident", "U.S. Citizen/Permanent Resident", "U.S. Citizen or Permanent Resident"];
 
 const plainYesNo = (value: string): "Yes" | "No" | undefined =>
   /^\s*yes\b/i.test(value) ? "Yes" : /^\s*no(ne)?\b/i.test(value) ? "No" : undefined;

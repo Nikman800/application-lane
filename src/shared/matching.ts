@@ -2057,7 +2057,11 @@ function screeningAnswer({ field, profile, label, qualified, saved, immigration,
     return {
       value: said,
       choices: screening.field === "sponsorship" && !screening.invert && answer === "No" && aboutUS
-        ? ["I do not and will not require sponsorship at any point in the future in order to work in the US"] : undefined,
+        ? ["I do not and will not require sponsorship at any point in the future in order to work in the US"]
+        // A list of statuses in sentences (a Greenhouse form, a report):
+        // a citizen or permanent resident may work for any employer.
+        : screening.field === "workAuthorization" && !screening.invert && said === "Yes" && permanent && aboutUS
+          ? ["I am authorized to work in the United States for any employer", "Authorized to work in the United States for any employer"] : undefined,
     };
   }
   // How the applicant says their name, in their own spelling of it.
