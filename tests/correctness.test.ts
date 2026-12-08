@@ -315,6 +315,9 @@ test("the phone's country code is its own field, and national-number fields get 
   // Eightfold's phone list puts the flag first.
   assert.ok(rankOption({ value: "United States" }, "\u{1F1FA}\u{1F1F8} (+1) United States") !== undefined, "a flagged dial-code option is the country");
   assert.equal(rankOption({ value: "United States" }, "\u{1F1E6}\u{1F1EC} (+1 268) Antigua and Barbuda"), undefined);
+  // The live list names the country "United States of America".
+  const us = proposals([field("Country code", { kind: "combobox", options: [] })], person({ country: "United States", phone: "6025550101" }))[0];
+  assert.equal(pickOption(us!, ["\u{1F1FA}\u{1F2F2} (+1) United States Minor Outlying Islands", "\u{1F1FA}\u{1F1F8} (+1) United States of America"], (o) => o), "\u{1F1FA}\u{1F1F8} (+1) United States of America", "a flagged dial-code option under the country's other name is the country");
   assert.equal(rankOption({ value: "United States" }, "(+44) United Kingdom"), undefined);
   // A list of countries takes the code's country, else the residence.
   const abroad = person({ country: "Germany", phone: "+1 415 555 0100" });

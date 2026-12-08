@@ -2469,7 +2469,9 @@ function ownProposals(fields: Field[], profile: Profile): Proposal[] {
       const phone = phoneParts(profile);
       const residence = countryCode(geography, profile.country);
       const code = phone.code || ((dialCountry(phone.code, residence) || residence) ? dialCodes[dialCountry(phone.code, residence) || residence!] : undefined);
-      if (code) answer = { ...answer, choices: [`${code} (${answer.value})`, code] };
+      // The country's other names stay: Eightfold lists "🇺🇸 (+1) United
+      // States of America" for the profile's "United States".
+      if (code) answer = { ...answer, choices: [...new Set([`${code} (${answer.value})`, code, ...(answer.choices || []), ...countryNames(answer.value)])] };
     }
     // Oracle's Address Line 1 is a search box listing whole addresses
     // ("100 EAST MILL WAY, FLAGSTAFF, ARIZONA"): the street with the city
