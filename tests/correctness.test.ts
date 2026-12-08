@@ -259,6 +259,9 @@ test("an employer's 'current or former employee' list takes Neither for No, and 
   const current = proposal("Are you currently an employee or contractor at Acme?");
   assert.equal(current?.value, "No");
   assert.ok(current?.choices?.includes("Neither"));
+  // "Are you a current employee at …?" with a note for those who are (a
+  // Workday form, its options drawn only once opened).
+  assert.equal(proposal("Are you a current employee at Acme? If yes, do not apply here. Instead, apply through Acme's Internal Career Hub.")?.value, "No");
   // Picked from the list as the site has it.
   assert.equal(pickOption(former!, ["Former Employee", "Former Contractor", "Neither"], (option) => option), "Neither");
   const pay = "Does the compensation range stated in the job posting align with your expectations for this position?";

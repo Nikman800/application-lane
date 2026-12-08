@@ -21705,6 +21705,61 @@ test("an iCIMS country drawn from the parser has its list picked again so the st
   await expect(page.locator('[id="-1_PersonProfileFields.AddressCountry_icimsDropdown"] .dropdown-text')).toHaveText("United States");
 });
 
+test("an iCIMS state list with no matching option is cleared and closed, not left open", async () => {
+  test.setTimeout(120000);
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, firstName: "Alex", lastName: "Rivera", address: "1 Main St", addressLine2: "", city: "Toronto", state: "Ontario", postalCode: "M5V 2T6", country: "Canada" } });
+  const site = atsOrigins[4];
+  await context.route(`${site}/jobs/3/intern/state-nomatch**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><meta charset="utf-8"><title>Profile</title><style>.dropdown-invisible, .dropdown-hide { display: none; }</style><body><form onsubmit="return false">
+        <div class="iCIMS_TableRow"><div class="iCIMS_InfoField iCIMS_TableCell"><label for="-1_PersonProfileFields.FirstName" class="iCIMS_LabelText">First Name</label></div>
+        <div class="iCIMS_InfoData iCIMS_TableCell"><input type="text" id="-1_PersonProfileFields.FirstName" name="-1_PersonProfileFields.FirstName" data-label="First Name" autocomplete="given-name" class="iCIMS_Forms_Global form-control" aria-required="true" i_required="true"></div></div>
+        <div class="iCIMS_TableRow"><div class="iCIMS_InfoField iCIMS_TableCell"><label id="label_-1_PersonProfileFields.AddressState" class="iCIMS_LabelText">State/Province</label></div>
+        <div class="iCIMS_InfoData iCIMS_TableCell"><select id="-1_PersonProfileFields.AddressState" name="-1_PersonProfileFields.AddressState" data-label="State/Province" class="iCIMS_Forms_Global customFieldContainer iCIMS_Forms_IdDropDown iCIMS_Forms_RequiredField form-control dropdown-hide" icimsdropdown-enabled="1" icimsdropdown-search="1" style="display:none" aria-required="true" i_required="true"><option value="" selected></option></select><a id="-1_PersonProfileFields.AddressState_icimsDropdown" class="dropdown-select" aria-expanded="false" tabindex="0" aria-labelledby="label_-1_PersonProfileFields.AddressState" aria-required="true" role="combobox" aria-label="State/Province"><span class="dropdown-text"><span class="dropdown-placeholder">Please select</span></span></a><div id="-1_PersonProfileFields.AddressState_icimsDropdown_ctnr" class="dropdown-container dropdown-invisible" aria-expanded="false"><input type="text" class="dropdown-search" autocomplete="off" aria-label="— Type to Search —" role="combobox" aria-autocomplete="list"><div aria-live="polite"><ul class="dropdown-results" role="listbox"></ul></div></div></div></div>
+      </form><script>
+        const states = ["Alabama", "Alaska", "Arizona", "Virginia"];
+        const anchor = document.getElementById("-1_PersonProfileFields.AddressState_icimsDropdown");
+        const box = document.getElementById("-1_PersonProfileFields.AddressState_icimsDropdown_ctnr");
+        const list = box.querySelector("ul");
+        const search = box.querySelector("input");
+        const draw = (asked) => { list.innerHTML = states.filter((name) => name.toLowerCase().includes(asked)).map((name, index) => '<li class="dropdown-result result-selectable" role="option" dropdown-index="' + index + '" title="' + name + '" aria-label="' + name + '">' + name + '</li>').join(""); };
+        draw("");
+        anchor.addEventListener("mousedown", () => {
+          const open = anchor.getAttribute("aria-expanded") !== "true";
+          box.classList.toggle("dropdown-invisible", !open);
+          anchor.setAttribute("aria-expanded", String(open));
+        });
+        // A press outside the list closes it, as the site's own does.
+        document.addEventListener("mousedown", (event) => {
+          if (anchor.contains(event.target) || box.contains(event.target)) return;
+          box.classList.add("dropdown-invisible");
+          anchor.setAttribute("aria-expanded", "false");
+        });
+        search.addEventListener("keyup", () => draw(search.value.toLowerCase()));
+        list.addEventListener("click", (event) => {
+          const item = event.target.closest("li");
+          if (!item) return;
+          anchor.querySelector(".dropdown-text").textContent = item.textContent;
+          document.getElementById("-1_PersonProfileFields.AddressState").innerHTML = '<option value="' + item.textContent + '" selected>' + item.textContent + '</option>';
+          box.classList.add("dropdown-invisible");
+          anchor.setAttribute("aria-expanded", "false");
+        });
+      </script></body>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${site}/jobs/3/intern/state-nomatch?from=profile`);
+  await enqueue([page]);
+  await expect(page.locator('[id="-1_PersonProfileFields.FirstName"]')).toHaveValue("Alex", { timeout: 90000 });
+  await expect.poll(async () => (await state()).applications[0].status, { timeout: 90000 }).toMatch(/^(awaiting-user|ready)$/);
+  const anchor = page.locator('[id="-1_PersonProfileFields.AddressState_icimsDropdown"]');
+  await expect(anchor, "an iCIMS state list with no match is left open").not.toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator('[id="-1_PersonProfileFields.AddressState_icimsDropdown_ctnr"]')).toBeHidden();
+  await expect(page.locator('[id="-1_PersonProfileFields.AddressState_icimsDropdown_ctnr"] input.dropdown-search')).toHaveValue("");
+  await expect(page.locator('[id="-1_PersonProfileFields.AddressState"]')).toHaveValue("");
+});
+
 // iCIMS' Address after "— Enter Manually —" is a plain text box. A value a
 // script sets is wiped when it loses focus (the fixture drops text no key
 // typed), so it is typed as the applicant does.

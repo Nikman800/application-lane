@@ -891,6 +891,11 @@ export async function selectCustom(
       pressOutside();
       element.blur();
     }
+    // An iCIMS search list drawn again for a pick it did not hold (a work
+    // row's State lists only U.S. states) is closed, not left open over the
+    // form: a press on the page, as the applicant's own click elsewhere.
+    if (element.matches('a[id$="_icimsDropdown"]') && !picked && !openingInterrupted && valid(command) && element.isConnected &&
+        element.getAttribute("aria-expanded") === "true") pressOutside();
     // A Workday list this selection opened and picked nothing from is
     // closed, not left over the form: its own Escape, then a press on the
     // page as the site's rules make (one employer's Phone Device Type, with no exact option to pick).

@@ -1228,6 +1228,14 @@ async function searchDropdown(
   // Nothing picked: close the list, as a press outside it does, so the next
   // control opens its own.
   if (select2 && isOpen()) await event(anchor.ownerDocument.body, "mousedown");
+  // An iCIMS list was left open with the search typed in its box: a work
+  // row's State lists only U.S. states, and a state abroad stayed typed in
+  // the search over the form. The search is cleared and the list closed.
+  if (!select2) {
+    const box = search();
+    if (box) clearSearchBox(box);
+    if (isOpen()) await event(anchor.ownerDocument.body, "mousedown");
+  }
   return "no-match";
 }
 
