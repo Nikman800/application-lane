@@ -557,6 +557,10 @@ export async function selectCustom(
                 // same markup) is walked blind: a long list timed out before
                 // its option. Straight to the click.
                 if (!element.hasAttribute("aria-activedescendant")) break;
+                // One that does, with its option far down (a phone code's
+                // country, some 235 entries on, on Eightfold), timed out
+                // walking it a key at a time: the click takes it at once.
+                if (Math.abs(target - Math.max(0, at(active()))) > 15) break;
               }
               cs.trustedWrite = keysTo();
               if (active() === option.id)
