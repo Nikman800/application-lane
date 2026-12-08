@@ -3165,7 +3165,8 @@ async function fillRowChoice(
           const subject = plainText(row.fieldOfStudy || row.title);
           const cards = savedTileElements.filter((tile) => {
             const text = ` ${plainText(tileText(tile))} `;
-            return !/\bperiod\b/.test(text) && ((Boolean(organization) && text.includes(` ${organization} `)) || (Boolean(subject) && text.includes(` ${subject} `)));
+            // A Period with no year ("Current" alone: no start date) is no period.
+            return !/\bperiod\b[^]*\b\d{4}\b/.test(text) && ((Boolean(organization) && text.includes(` ${organization} `)) || (Boolean(subject) && text.includes(` ${subject} `)));
           });
           const edit = cards
             .flatMap((card) => paths(selector.editSavedPath).flatMap((path) => queryXPathAll(root, path, card)))

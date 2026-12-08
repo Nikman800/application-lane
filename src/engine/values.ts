@@ -186,6 +186,12 @@ function historyValue(
   // date is the 1st.
   if (/_slashes_mmddyyyy$/i.test(key) && match[2])
     return `${match[2]}/${match[3] || "01"}/${match[1]}`;
+  // Workable's End date box keeps no month after today; the one for a row
+  // still in progress stays empty.
+  if (/_past_slashes_mmyyyy$/i.test(key)) {
+    const now = new Date();
+    if (!match[2] || `${match[1]}-${match[2]}` > `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`) return;
+  }
   if (/_slashes_mmyyyy$/i.test(key) && match[2])
     return `${match[2]}/${match[1]}`;
   // As month and date inputs hold them ("2023-07", ""). Avature's

@@ -10300,6 +10300,74 @@ test("a Workable saved card without dates gets them", async () => {
   await page.close();
 });
 
+// one employer's Workable form: an in-progress degree's End date box keeps
+// no month after today, and a current role saved without a start date shows
+// only "Period: Current"; the form stayed "unsaved" with both.
+test("a Workable in-progress degree gets no future end date and a current role card without a start gets one", async () => {
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile,
+    education: [
+      { organization: "Virginia Tech", title: "Master of Science", fieldOfStudy: "Data Science", startDate: "2025-08", endDate: "2027-05", location: "Blacksburg, VA", details: "" },
+    ],
+    work: [
+      { organization: "Acme", title: "Software Engineer", location: "Tucson, AZ", details: "Built tools.", startDate: "2026-03", endDate: "" },
+    ] } });
+  await context.route(`${workableOrigin}/acme/j/FUTR654PQR3/apply**`, (route) => route.fulfill({ contentType: "text/html",
+    body: `<!doctype html><title>Apply</title><main><form data-ui="application-form">
+      <label for="firstname">First name</label><input id="firstname" name="firstname">
+      <div data-ui="education"><p>Education</p><button data-ui="add-section" aria-label="Add Education" type="button">+ Add</button>
+        <ul><li id="vt"><div data-ui="group"><dl><dt>School</dt><dd data-ui="school">Virginia Tech</dd></dl><dl><dt>Field of study</dt><dd>Data Science</dd></dl><div><a data-ui="edit-section" role="button" aria-label="Edit Virginia Tech" tabindex="0"></a><a data-ui="remove-section" role="button" tabindex="0"></a></div></div></li></ul></div>
+      <div data-ui="experience"><p>Experience</p><button data-ui="add-section" aria-label="Add Experience" type="button">+ Add</button>
+        <ul><li id="acme"><div data-ui="group"><dl><dt>Title</dt><dd data-ui="title">Software Engineer</dd></dl><dl><dt>Company</dt><dd data-ui="company">Acme</dd></dl><dl><dt>Period</dt><dd>Current</dd></dl><div><a data-ui="edit-section" role="button" aria-label="Edit Software Engineer" tabindex="0"></a><a data-ui="remove-section" role="button" tabindex="0"></a></div></div></li></ul></div>
+      </form></main><script>
+        window.entries = { vt: { dirty: false }, acme: { dirty: true } };
+        window.typedEnds = [];
+        const now = new Date();
+        const nowKey = now.getFullYear() * 12 + now.getMonth();
+        const future = (text) => { const m = text.match(/^(\\d\\d)\\/(\\d{4})$/); return Boolean(m) && Number(m[2]) * 12 + Number(m[1]) - 1 > nowKey; };
+        for (const li of document.querySelectorAll('li')) {
+          li.querySelector('[data-ui="edit-section"]').addEventListener('click', () => {
+            const id = li.id;
+            const current = id === 'acme';
+            const title = li.querySelector('dd').textContent;
+            li.innerHTML = '<div data-ui="editor"><label><span id="t_label">' + (current ? 'Title' : 'School') + '</span><input id="t" name="' + (current ? 'title' : 'school') + '" aria-labelledby="t_label"></label>'
+              + '<label><span id="start_date_label">Start date</span><input id="start_date" name="start_date" type="text" placeholder="MM/YYYY" aria-labelledby="start_date_label"></label>'
+              + (current ? '<label><input id="cur" name="current" type="checkbox" checked><span>I currently work here</span></label>' : '')
+              + '<label><span id="end_date_label">End date</span><input id="end_date" name="end_date" type="text" placeholder="MM/YYYY" aria-labelledby="end_date_label"' + (current ? ' disabled' : '') + '></label>'
+              + '<button type="button" data-ui="save-section">Update</button></div>';
+            li.querySelector('#t').value = title;
+            const draft = { start_date: '', end_date: '' };
+            for (const name of ['start_date', 'end_date']) {
+              const box = li.querySelector('#' + name);
+              box.addEventListener('input', () => {
+                if (box.value.length - draft[name].length > 1) box.value = draft[name];
+                else {
+                  draft[name] = box.value;
+                  if (name === 'end_date' && box.value.length === 7) window.typedEnds.push(box.value);
+                }
+              });
+            }
+            li.querySelector('[data-ui="save-section"]').addEventListener('click', () => {
+              // The End box refuses a future month: the draft differs from what was saved.
+              const endKept = future(draft.end_date) ? '' : draft.end_date;
+              window.entries[id].dirty = endKept !== draft.end_date || (current && !draft.start_date);
+              const period = current ? (draft.start_date ? draft.start_date + ' - Present' : 'Current') : draft.start_date + ' - ' + endKept;
+              li.innerHTML = '<div data-ui="group"><dl><dt>' + (current ? 'Title' : 'School') + '</dt><dd>' + li.querySelector('#t').value + '</dd></dl><dl><dt>Period</dt><dd>' + period + '</dd></dl></div>';
+            });
+          });
+        }
+      </script>` }));
+  const page = await context.newPage();
+  await page.goto(`${workableOrigin}/acme/j/FUTR654PQR3/apply/`);
+  await enqueue([page]);
+  await expect.poll(async () => (await state()).applications.find((app: { url: string }) => app.url.includes("FUTR654PQR3"))?.status, { timeout: 45000 }).toMatch(/awaiting-user|ready/);
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => Object.values((window as any).entries).some((entry: any) => entry.dirty)), "no Workable entry is left unsaved").toBe(false);
+  expect(await page.evaluate(() => (window as any).typedEnds), "no future end date was typed").toEqual([]);
+  await expect(page.locator("#acme"), "the current role's card shows a start month").toContainText("03/2026");
+  await expect(page.locator("#vt")).toContainText("08/2025");
+  await page.close();
+});
+
 // one employer's Workable form: the date inputs of an entry's inline editor
 // (MM/YYYY, react-datepicker) keep their value in component state and take
 // only what is typed a key at a time. A whole value set at once is put back

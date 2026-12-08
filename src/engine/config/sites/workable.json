@@ -82,7 +82,7 @@
           "editSavedKeys": [
             "start_date_slashes_mmyyyy",
             "currently_working",
-            "end_date_slashes_mmyyyy",
+            "end_date_past_slashes_mmyyyy",
             "save"
           ],
           "time": 5000,
@@ -115,7 +115,7 @@
               ]
             ],
             [
-              "end_date_slashes_mmyyyy",
+              "end_date_past_slashes_mmyyyy",
               [
                 {
                   "path": ".//input[@name='end_date']",
@@ -151,7 +151,7 @@
           "editSavedKeys": [
             "start_date_slashes_mmyyyy",
             "currently_working",
-            "end_date_slashes_mmyyyy",
+            "end_date_past_slashes_mmyyyy",
             "save"
           ],
           "time": 5000,
@@ -190,7 +190,7 @@
               ]
             ],
             [
-              "end_date_slashes_mmyyyy",
+              "end_date_past_slashes_mmyyyy",
               [
                 {
                   "path": ".//input[@name='end_date']",
