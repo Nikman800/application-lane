@@ -520,8 +520,10 @@ function screeningQuestion(
   // What an authorization rests on ("Is your current U.S. work authorization
   // based on your status as a spouse of an H-1B… visa holder? … H-4, L-2…",
   // a Workday questionnaire) is not whether one has it: that was answered
-  // Yes from the applicant's authorization.
-  if (/\b(based on|derived from|by virtue of|through) (your |a |an )?(status|spouse|spousal|dependent|parent|family)\b|\bspous(e|al)\b|\bh 4\b|\bl 2\b/.test(label)) return;
+  // Yes from the applicant's authorization. A spouse named only in an
+  // example ("…an EAD that is tied to a nonimmigrant visa (e.g., for you or
+  // your spouse)…" in a sponsorship question) is still the sponsorship question.
+  if (/\b(based on|derived from|by virtue of|through) (your |a |an )?(status|spouse|spousal|dependent|parent|family)\b|\b(hold|have|on) (an? )?(h 4|l 2|spousal|dependent)\b/.test(label)) return;
   const authorized =
     /\b(authorized|authorised|eligible|permitted|entitled|legally able|legally allowed)\b( \w+){0,2} to work\b|\bright to work\b|\bwork authori[sz]ation\b|\b(legal )?authori[sz]ation to work\b/.test(label) ||
     // "Are you legally eligible for employment in this country? Proof of

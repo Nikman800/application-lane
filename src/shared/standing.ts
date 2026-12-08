@@ -382,11 +382,20 @@ function companyFamily(field: Field, profile: Profile): Answer | undefined {
   const key = employerWords(profile.applyingTo?.company || "").split(" ")[0];
   if (!key || key.length < 3) return;
   const asked = normalize(askedPart(field.label));
-  if (!asked.split(" ").includes(key)) return;
+  // "T-Mobile" reads "t mobile", and a company saved as one word is its key.
+  if (!asked.split(" ").includes(key) && !asked.replace(/\b(\w) (?=\w)/g, "$1").split(" ").includes(key)) return;
   if (/^(text|textarea|email|tel|number|url|date|datepicker)$/.test(field.kind)) return;
   if (/\b(status|relationship|affiliation) with\b/.test(asked) && /\b(related|affiliated) (companies|entities)|\bsubsidiar|\baffiliates\b/.test(asked)) {
     const never = field.options.filter((option) => /^never\b.*\b(employed|worked)\b/.test(normalize(option)));
     return never.length === 1 ? { value: never[0] } : undefined;
+  }
+  // "Have you been employed or are you currently employed with an authorized
+  // dealer of Acme or Acme Prepaid?" (Workday): the same question as the
+  // dealership one below.
+  if (/^(have you (ever )?been|are you|were you) (currently )?(employed|working)\b/.test(asked) && /\b(dealer|dealership|retailer|distributor|franchisee)\b/.test(asked)) {
+    const own = profile.currentCompany?.trim() || (profile.work || []).find((row) => row.current === true)?.organization?.trim() || "";
+    if (!own || normalize(own).split(" ").includes(key)) return;
+    return yesNo("No", field);
   }
   if (/\b(employee|contractor|worker)\b/.test(asked) && /^(are you|have you|were you)\b/.test(asked) && /\b(currently|have you been|were you)\b/.test(asked) && !/\b(referred|related|friend)/.test(asked))
     return yesNo("No", field);
@@ -600,7 +609,8 @@ export function standingAnswer(field: Field, profile: Profile): Answer | undefin
     // saved "When can you start? Immediately" gave every Work History row of
     // Enovation's Paylocity form this month, over the dates the applicant had
     // set by hand.
-    if (/\b(work|employment|experience|education|history|job|school)\b/i.test(field.section || "")) return;
+    // A "Job-Specific Information" section (SuccessFactors) holds questions.
+    if (/\b(work|employment|experience|education|history|job|school)\b/i.test((field.section || "").replace(/\bjob[- ](specific|related)\b/gi, ""))) return;
     // A list named only "Availability" (iCIMS: Immediately, Within 1 week…)
     // asks when one can start. A box of that name, or a list of days and
     // shifts, asks something else.

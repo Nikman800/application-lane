@@ -3068,6 +3068,7 @@ test("a fixed start date, the advertised salary band and the graduation year ask
   // A month the posting names (a SuccessFactors form, a report).
   assert.equal(yesNo("* Are you able to start in May 2027?", starting("Immediately")), "Yes", "a named start month is Yes for an applicant free now");
   assert.equal(yesNo("* Are you able to start in May 2027?", starting("Two weeks' notice")), undefined);
+  assert.equal(proposals([field("* Are you able to start in May 2027?", { kind: "radio", options: ["Yes", "No"], section: "Job-Specific Information" })], starting("Immediately"))[0]?.value, "Yes", "a start month in a job-specific section is Yes");
   assert.equal(yesNo("Does the advertised salary band meet your expectations?"), "Yes");
   // A figure named is weighed against the profile's, not taken on trust.
   assert.notEqual(yesNo("Does a salary band of $40,000 to $50,000 meet your expectations?", profileSchema.parse({ ...profile, salary: { min: 100000, currency: "USD", period: "year" } })), "Yes");
@@ -3099,6 +3100,21 @@ test("questions about the company applied to and its family are No for an applic
   assert.equal(ask("Do you currently work for an Acme Truck Vehicle Sales Dealership?", ["Yes", "No"], Object.assign(profileSchema.parse({ ...base, currentCompany: "Acme Dealer Group" }), { applyingTo: never.applyingTo })), undefined);
   const unsaid = Object.assign(profileSchema.parse({ ...base, neverWorkedForApplyingCompanies: undefined, work: [] }), { applyingTo: never.applyingTo });
   assert.equal(ask("Which best describes your current status with Acme Motors, LLC or one of its related companies?", statuses, unsaid), undefined);
+});
+
+// A Workday questionnaire: "Q-Mart" is "q mart" read, and the
+// company saved as one word; its dealer question asks the same as the dealership one.
+test("an authorized-dealer question about a hyphenated company is No for an applicant who never worked for it", () => {
+  const never = Object.assign(profileSchema.parse({ ...profile, currentCompany: "Contoso", neverWorkedForApplyingCompanies: true }), { applyingTo: { country: "US", company: "qmart", title: "Intern" } });
+  const asked = field("Have you been employed or are you currently employed with an authorized dealer of Q-Mart or Metro by Q-Mart?", { kind: "combobox", options: ["Yes", "No"], required: true });
+  assert.equal(proposals([asked], never)[0]?.value, "No", "the dealer question is No");
+});
+
+// The same questionnaire's sponsorship question names a spouse only in its example.
+test("a sponsorship question that mentions a spouse in its example is still answered from the profile", () => {
+  const citizen = Object.assign(profileSchema.parse({ ...profile, workAuthorization: [{ country: "US", status: "citizen", needsSponsorship: false }] }), { applyingTo: { country: "US", company: "Acme", title: "Intern" } });
+  const label = "Do you now or will you in the future require sponsorship of a visa for employment authorization in the United States? For example, are you currently in the U.S. on an H-1B, F-1 OPT/CPT, TN, or any other employer-specific non-immigrant status, or have an EAD that is tied to a nonimmigrant visa (e.g., for you or your spouse) and cannot be renewed beyond a specific date or an EAD issued in connection with an application for permanent residence (Form I-485)?";
+  assert.equal(proposals([field(label, { kind: "combobox", options: ["Yes", "No"], required: true })], citizen)[0]?.value, "No", "the sponsorship question is No");
 });
 
 test("a referral by a current employee that names no company is No when no reference or job of the applicant's is at the company applied to", () => {

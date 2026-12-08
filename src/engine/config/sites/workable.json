@@ -101,13 +101,19 @@
             [
               "start_date_slashes_mmyyyy",
               [
-                ".//input[@name='start_date']"
+                {
+                  "path": ".//input[@name='start_date']",
+                  "method": "keyType"
+                }
               ]
             ],
             [
               "end_date_slashes_mmyyyy",
               [
-                ".//input[@name='end_date']"
+                {
+                  "path": ".//input[@name='end_date']",
+                  "method": "keyType"
+                }
               ]
             ],
             [
@@ -157,7 +163,10 @@
             [
               "start_date_slashes_mmyyyy",
               [
-                ".//input[@name='start_date']"
+                {
+                  "path": ".//input[@name='start_date']",
+                  "method": "keyType"
+                }
               ]
             ],
             [
@@ -169,7 +178,10 @@
             [
               "end_date_slashes_mmyyyy",
               [
-                ".//input[@name='end_date']"
+                {
+                  "path": ".//input[@name='end_date']",
+                  "method": "keyType"
+                }
               ]
             ],
             [

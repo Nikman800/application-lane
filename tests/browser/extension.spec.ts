@@ -10246,6 +10246,60 @@ test("a Workable entry added above the saved cards gets its own row and is saved
   await page.close();
 });
 
+// one employer's Workable form: the date inputs of an entry's inline editor
+// (MM/YYYY, react-datepicker) keep their value in component state and take
+// only what is typed a key at a time. A whole value set at once is put back
+// to the state's own (empty), so Update saved the entry with no dates and the
+// form stayed "unsaved".
+test("a Workable entry's MM/YYYY dates are typed so the saved entry keeps them", async () => {
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile,
+    education: [
+      { organization: "Pennsylvania State University, University Park", title: "Bachelor of Science", fieldOfStudy: "Computer Science", startDate: "2020-09", endDate: "2024-06", location: "University Park, PA", details: "" },
+    ] } });
+  await context.route(`${workableOrigin}/acme/j/DATE789JKL0/apply**`, (route) => route.fulfill({ contentType: "text/html",
+    body: `<!doctype html><title>Apply</title><main><form data-ui="application-form">
+      <label for="firstname">First name</label><input id="firstname" name="firstname">
+      <div data-ui="education"><p>Education</p><button data-ui="add-section" aria-label="Add Education" type="button">+ Add</button><ul></ul></div>
+      </form></main><script>
+        window.dirty = false;
+        const add = document.querySelector('[aria-label="Add Education"]');
+        add.addEventListener('click', () => {
+          add.disabled = true;
+          window.dirty = true;
+          const li = document.createElement('li');
+          li.innerHTML = '<div data-ui="editor"><label><span id="school_label">School</span><input id="school" name="school" aria-labelledby="school_label" required></label>'
+            + '<label><span id="start_date_label">Start date</span><input id="start_date" name="start_date" type="text" inputmode="tel" placeholder="MM/YYYY" aria-labelledby="start_date_label"></label>'
+            + '<label><span id="end_date_label">End date</span><input id="end_date" name="end_date" type="text" inputmode="tel" placeholder="MM/YYYY" aria-labelledby="end_date_label"></label>'
+            + '<button type="button" data-ui="save-section">Update</button></div>';
+          document.querySelector('[data-ui="education"] ul').prepend(li);
+          const state = { start_date: "", end_date: "" };
+          for (const name of ["start_date", "end_date"]) {
+            const input = li.querySelector('#' + name);
+            // A controlled input: a value that grew by more than one character
+            // is not taken, and the state's own is put back.
+            input.addEventListener('input', () => {
+              if (input.value.length - state[name].length > 1) input.value = state[name];
+              else state[name] = input.value;
+            });
+          }
+          li.querySelector('[data-ui="save-section"]').addEventListener('click', () => {
+            const saved = document.createElement('div');
+            saved.setAttribute('data-ui', 'group');
+            saved.textContent = li.querySelector('#school').value + '|' + state.start_date + '|' + state.end_date;
+            li.replaceChildren(saved);
+            window.dirty = false;
+            add.disabled = false;
+          });
+        });
+      </script>` }));
+  const page = await context.newPage();
+  await page.goto(`${workableOrigin}/acme/j/DATE789JKL0/apply/`);
+  await enqueue([page]);
+  await expect(page.locator('[data-ui="education"] [data-ui="group"]'), "the saved entry shows its dates").toHaveText("Pennsylvania State University, University Park|09/2020|06/2024", { timeout: 45000 });
+  expect(await page.evaluate(() => (window as any).dirty), "no entry is left unsaved").toBe(false);
+  await page.close();
+});
+
 // one employer's Greenhouse form:
 // every employment row asks "Current role", and with no row told apart the
 // boxes were one field asked three times and all were left.
