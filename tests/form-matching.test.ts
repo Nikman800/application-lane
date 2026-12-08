@@ -1452,6 +1452,9 @@ test("a school list names the profile's school by its official or common name, \
   assert.equal(pick("Virginia Tech", without), undefined);
   assert.equal(pick("Michigan State University", without), undefined);
   assert.equal(pick("MSU", [...list, "Mississippi State University"]), undefined);
+  // A list that shortens University and names the whole system (a
+  // SuccessFactors School search, a report): it was left.
+  assert.equal(pick("Michigan State University", ["MICHIGAN STATE UNIV (ALL CAMPUSES)", "MICHIGAN TECHNOLOGICAL UNIV", "Others"]), "MICHIGAN STATE UNIV (ALL CAMPUSES)", "a shortened all-campuses school is the profile's");
 });
 
 test("a plain Location text box gets the applicant's city and state, but not inside a job row", () => {
@@ -3062,6 +3065,9 @@ test("a fixed start date, the advertised salary band and the graduation year ask
   // Another saved start may not be in time; none says nothing.
   assert.equal(yesNo(fixed, starting("Two weeks' notice")), undefined);
   assert.equal(yesNo(fixed), undefined);
+  // A month the posting names (a SuccessFactors form, a report).
+  assert.equal(yesNo("* Are you able to start in May 2027?", starting("Immediately")), "Yes", "a named start month is Yes for an applicant free now");
+  assert.equal(yesNo("* Are you able to start in May 2027?", starting("Two weeks' notice")), undefined);
   assert.equal(yesNo("Does the advertised salary band meet your expectations?"), "Yes");
   // A figure named is weighed against the profile's, not taken on trust.
   assert.notEqual(yesNo("Does a salary band of $40,000 to $50,000 meet your expectations?", profileSchema.parse({ ...profile, salary: { min: 100000, currency: "USD", period: "year" } })), "Yes");

@@ -500,7 +500,11 @@ function schoolChoices(row: { organization: string; location?: string; state?: s
   const place = (row.state || (row.location || "").split(",").at(-1) || "").trim();
   const region = place ? findRegion(geography, place, undefined) : undefined;
   const withState = region ? [...new Set([...region.names, region.code])].flatMap((state) => [`${row.organization} - ${state}`, `${row.organization}, ${state}`]) : [];
-  return [...new Set([...nameVariants(row.organization), ...schoolNames(row.organization), ...(city ? [`${row.organization} ${city}`, `${row.organization} ${city} Campus`] : []), ...withState])];
+  // A list that shortens "University" and names the whole system
+  // (SuccessFactors' "MICHIGAN STATE UNIV (ALL CAMPUSES)" style, a report).
+  const univ = /\bUniversity\b/.test(row.organization) ? row.organization.replace(/\bUniversity\b/, "Univ") : undefined;
+  const shortened = univ ? [univ, `${univ} (All Campuses)`, `${row.organization} (All Campuses)`] : [];
+  return [...new Set([...nameVariants(row.organization), ...schoolNames(row.organization), ...(city ? [`${row.organization} ${city}`, `${row.organization} ${city} Campus`] : []), ...withState, ...shortened])];
 }
 
 // Profile answers whose portal wording varies: range dropdowns ("3.5 - 3.74"),

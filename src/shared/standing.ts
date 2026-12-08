@@ -94,7 +94,7 @@ const topics: [Topic, RegExp][] = [
   // A program's own start date, asked Yes or No ("This program has a fixed
   // start date mentioned in the job advert. Are you available to join on
   // that date?", a SmartRecruiters screening step).
-  ["start", /\b(available|able) to (join|start|begin)\b.*\bon (that|the|this|its) (start )?date\b|\b(earliest|soonest)\b.*\bstart\b|\bwhen (can|could|would) you (be able to )?start\b|\bhow soon\b.*\b(able|ready|available|can|could|would)\b.*\b(start|join|begin)\b|\b(what|which) date (are|would|will) you (be )?available to (start|begin)\b|\bwhen (are|will|would) you (be )?available to (start|begin)\b|^what is your availability or notice period$|^((what|when) is )?(your )?(desired |available |earliest |preferred )?start date$|^date available$|^available start date$|^availability$|\bdate available to start\b/],
+  ["start", /\b(available|able) to (join|start|begin)\b.*\bon (that|the|this|its) (start )?date\b|\b(available|able) to (join|start|begin)\b( \w+){0,3} (in|by) (january|february|march|april|may|june|july|august|september|october|november|december)( \d{4})?$|\b(earliest|soonest)\b.*\bstart\b|\bwhen (can|could|would) you (be able to )?start\b|\bhow soon\b.*\b(able|ready|available|can|could|would)\b.*\b(start|join|begin)\b|\b(what|which) date (are|would|will) you (be )?available to (start|begin)\b|\bwhen (are|will|would) you (be )?available to (start|begin)\b|^what is your availability or notice period$|^((what|when) is )?(your )?(desired |available |earliest |preferred )?start date$|^date available$|^available start date$|^availability$|\bdate available to start\b/],
   ["fullTime", /\b(available|able|willing|commit)\b.*\b(full time|monday( through| to| thru)? friday|40 hours)\b/],
   ["assessment", /\b(willing|open|comfortable|prepared|able|can you|would you)\b.*\b(coding|programming) (assessment|challenge|test|exercise|assignment)\b/],
   ["adult", /\b(at least|over|older than) (the age of )?18\b|\b18 years( of age)? (or older|and older|old or older)\b/],
@@ -613,7 +613,9 @@ export function standingAnswer(field: Field, profile: Profile): Answer | undefin
     if (/\bnotice period\b/.test(label) && !immediate) return;
     // Whether one can start on the date the employer set: an applicant who
     // can start now can then. Any other saved answer may not, and is left.
-    if (field.options.some((option) => /^yes\b/i.test(option.trim())) && /\bon (that|the|this|its) (start )?date\b/.test(label))
+    // Or in a month the posting names ("Are you able to start in May 2027?",
+    // a SuccessFactors form).
+    if (field.options.some((option) => /^yes\b/i.test(option.trim())) && (/\bon (that|the|this|its) (start )?date\b/.test(label) || /\b(in|by) (january|february|march|april|may|june|july|august|september|october|november|december)( \d{4})?$/.test(label)))
       return immediate ? yesNo("Yes", field) : undefined;
     // "Immediately" answers a text box or a list that offers it. A box that
     // takes only a date gets today's: the date the applicant could start.
