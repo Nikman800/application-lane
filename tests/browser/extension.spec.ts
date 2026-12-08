@@ -22890,9 +22890,10 @@ test("an application's documents are asked for before its first step is typed", 
 });
 
 // A fill paused as "You interacted with this application" when the
-// applicant had not (report 0cc7d58f): the report had no choice saying so,
-// and the applicant pasted the pause's words in by hand under Other.
-test("a report on an application paused as the applicant's doing offers and picks 'Paused without my input'", async () => {
+// applicant had not (report 0cc7d58f): the report had no choice saying so.
+// It is offered, not chosen: the applicant found such pauses too rare for it
+// to be the default, and the pause's words in the note one more thing to delete.
+test("a report on an application paused as the applicant's doing offers 'Paused without my input' and starts as Could not fill with an empty note", async () => {
   await context.route(`${origin}/paused-report`, (route) =>
     route.fulfill({ contentType: "text/html", body: `<!doctype html><title>Engineer</title><main><h1>Engineer</h1><form><label>First name<input name="firstName" required></label><label>Portfolio note<input id="note" name="note"></label></form></main>` }),
   );
@@ -22908,17 +22909,15 @@ test("a report on an application paused as the applicant's doing offers and pick
   await panel.bringToFront();
   await panel.getByRole("button", { name: "Report issue" }).first().click();
   const dialog = panel.getByRole("dialog", { name: "Report an extension issue" });
-  await expect(dialog.getByLabel("What went wrong?")).toHaveValue("unexpected-pause");
-  await expect(dialog.getByLabel("What went wrong?").locator("option:checked")).toHaveText("Paused without my input");
-  await expect(dialog.getByLabel("What were you doing?")).toHaveValue(/^You interacted with this application/);
-  // A note the applicant cleared, and the choice they made, stay as they left
-  // them when the dialog is opened again: the pause's words came back.
-  await dialog.getByLabel("What were you doing?").fill("");
-  await dialog.getByLabel("What went wrong?").selectOption("fill-failure");
+  await expect(dialog.getByLabel("What went wrong?").locator("option", { hasText: "Paused without my input" })).toHaveCount(1);
+  await expect(dialog.getByLabel("What went wrong?"), "a paused application's report starts as Could not fill").toHaveValue("fill-failure");
+  await expect(dialog.getByLabel("What were you doing?")).toHaveValue("");
+  // The choice the applicant makes stays when the dialog is opened again.
+  await dialog.getByLabel("What went wrong?").selectOption("unexpected-pause");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await panel.getByRole("button", { name: "Report issue" }).first().click();
-  await expect(dialog.getByLabel("What went wrong?")).toHaveValue("fill-failure");
-  await expect(dialog.getByLabel("What were you doing?"), "a cleared report note stays cleared").toHaveValue("");
+  await expect(dialog.getByLabel("What went wrong?")).toHaveValue("unexpected-pause");
+  await expect(dialog.getByLabel("What were you doing?")).toHaveValue("");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await page.close();
 });

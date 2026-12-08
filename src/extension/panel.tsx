@@ -115,7 +115,7 @@ import { SettingsPage } from "./panel/settings-page";
 
 // A report being written, kept across reloads of the panel.
 const ISSUE_DRAFT_KEY = "issueDraft";
-type IssueDraft = { category: IssueCategory; note: string; images: IssueImage[]; prefilledFor?: string };
+type IssueDraft = { category: IssueCategory; note: string; images: IssueImage[] };
 export const agentNames: Record<FixerAgent, string> = { claude: "Claude", claude2: "Claude (separate login)", codex: "Codex", endpoint: "OpenAI-compatible endpoint" };
 // Suggestions only: any model name the agent's CLI takes is accepted.
 // "default" is the Codex CLI's own configured model; an empty endpoint model
@@ -616,9 +616,6 @@ function usePanel() {
   const [sharing, setSharing] = useState<SharedReport>();
   const [issueCategory, setIssueCategory] = useState<IssueCategory>("fill-failure");
   const [issueNote, setIssueNote] = useState("");
-  // The application whose pause was already put in the report: a note the
-  // applicant cleared stays cleared when the dialog is opened again.
-  const [issuePrefilledFor, setIssuePrefilledFor] = useState<string>();
   const [issueConsent, setIssueConsent] = useState(false);
   // Screenshots pasted into the report (Ctrl+V) or attached.
   const [issueImages, setIssueImages] = useState<(IssueImage & { url: string })[]>([]);
@@ -634,19 +631,6 @@ function usePanel() {
       void chrome.runtime.sendMessage({ type: "REPORT_OPEN", open: false }).catch(() => { /* the background may be gone: nothing to tell */ });
     };
   }, [issueTarget]);
-  // A report on an application the fill paused as the applicant's doing
-  // ("You interacted with this application (a key press on …)") is most
-  // often that they had not: the choice is made, and the pause's own words
-  // put in the note when it is empty.
-  useEffect(() => {
-    if (!issueTarget?.applicationId) return;
-    const app = queue?.applications.find((one) => one.id === issueTarget.applicationId);
-    if (app?.status !== "paused" || !/^You interacted with this application/.test(app.note || "")) return;
-    if (issuePrefilledFor === app.id) return;
-    setIssuePrefilledFor(app.id);
-    setIssueCategory("unexpected-pause");
-    setIssueNote((current) => current.trim() ? current : `${app.note}\n`);
-  }, [issueTarget?.applicationId]);
   // The report being written is kept in the extension's storage, so a reload
   // (which reopens the panel) or closing the dialog does not lose it: the
   // applicant lost a typed note to a reload once. Cleared when captured.
@@ -656,7 +640,6 @@ function usePanel() {
       const draft = stored[ISSUE_DRAFT_KEY] as IssueDraft | undefined;
       if (draft) {
         if (draft.category) setIssueCategory(draft.category);
-        if (draft.prefilledFor) setIssuePrefilledFor(draft.prefilledFor);
         if (draft.note) setIssueNote((current) => current || draft.note);
         if (draft.images?.length)
           setIssueImages((current) => current.length ? current : draft.images.map((image) => ({ ...image, url: `data:${image.mime};base64,${image.data}` })));
@@ -666,15 +649,15 @@ function usePanel() {
   useEffect(() => {
     if (!draftLoaded.current) return;
     const timer = setTimeout(() => {
-      if (!issueNote.trim() && !issueImages.length && !issuePrefilledFor) return void chrome.storage.local.remove(ISSUE_DRAFT_KEY).catch(() => undefined);
-      const draft: IssueDraft = { category: issueCategory, note: issueNote, images: issueImages.map(({ mime, data }) => ({ mime, data })), prefilledFor: issuePrefilledFor };
+      if (!issueNote.trim() && !issueImages.length && issueCategory === "fill-failure") return void chrome.storage.local.remove(ISSUE_DRAFT_KEY).catch(() => undefined);
+      const draft: IssueDraft = { category: issueCategory, note: issueNote, images: issueImages.map(({ mime, data }) => ({ mime, data })) };
       // Screenshots past the storage quota are dropped from the draft; the note is kept.
       void chrome.storage.local.set({ [ISSUE_DRAFT_KEY]: draft })
         .catch(() => chrome.storage.local.set({ [ISSUE_DRAFT_KEY]: { ...draft, images: [] } }))
         .catch(() => undefined);
     }, 400);
     return () => clearTimeout(timer);
-  }, [issueCategory, issueNote, issueImages, issuePrefilledFor]);
+  }, [issueCategory, issueNote, issueImages]);
   const addIssueImages = async (files: File[]) => {
     const images = files.filter((file) => /^image\/(png|jpeg|webp|gif)$/.test(file.type));
     if (!images.length) return false;
@@ -1269,13 +1252,13 @@ function usePanel() {
     : !profile.confirmed
       ? "Confirm your profile before filling."
       : "";
-  return { page, showPage, setPage, queue, setQueue, profile, imports, dispatchProfile, conflicts, setConflicts, setProfile, connected, setConnected, checked, draftingReady, setDraftingReady, error, setError, notice: noticeTab === undefined || noticeTab === tabContext?.tabId ? notice : "", setNotice: (value: string) => { setNoticeTab(undefined); setNotice(value); }, busy, setBusy, pairToken, setPairToken, urls, setURLs, tabs, setTabs, selected, setSelected, showTabs, setShowTabs, review, setReview, filter, setFilter, showArchived, setShowArchived, tabContext, setTabContext, scanError, setScanError, attachChoice, setAttachChoice, pickerQuery, setPickerQuery, search, setSearch, issueTarget, setIssueTarget, sharing, setSharing, issueCategory, setIssueCategory, issueNote, setIssueNote, setIssuePrefilledFor, issueConsent, setIssueConsent, issueImages, setIssueImages, issueImageError, setIssueImageError, addIssueImages, clipboardImages, pasteIssueImage, issues, setIssues, submissions, setSubmissions, fixer, setFixer, waitingBuild, setWaitingBuild, fixerSettings, setFixerSettings, recordings, setRecordings, activeRecordings, setActiveRecordings, clock, setClock, answerSuggestions, setAnswerSuggestions, deleteConfirm, setDeleteConfirm, deleteDocuments, setDeleteDocuments, dailyGoal, exportProfile, importProfile, loadBackend, rescan, scanned, switching, setSwitching, scanActive, shownTab, holder, submittedNow, refreshRecordings, markSubmitted, abandon, action, edit, cleanLines, importResumes, add, saveBlob, exportIssue, shareIssue, openSharedIssue, copyIssue, siteAccess, access, savePosting, checkFit, documents, download, documentLabel, copyPath, uploadFiles, listed, progressing, ready, attention, submittedCount, linkedApplication, linkedFilling, recordingHere, progress, fillRunning, onboardingSteps, fillPrerequisite };
+  return { page, showPage, setPage, queue, setQueue, profile, imports, dispatchProfile, conflicts, setConflicts, setProfile, connected, setConnected, checked, draftingReady, setDraftingReady, error, setError, notice: noticeTab === undefined || noticeTab === tabContext?.tabId ? notice : "", setNotice: (value: string) => { setNoticeTab(undefined); setNotice(value); }, busy, setBusy, pairToken, setPairToken, urls, setURLs, tabs, setTabs, selected, setSelected, showTabs, setShowTabs, review, setReview, filter, setFilter, showArchived, setShowArchived, tabContext, setTabContext, scanError, setScanError, attachChoice, setAttachChoice, pickerQuery, setPickerQuery, search, setSearch, issueTarget, setIssueTarget, sharing, setSharing, issueCategory, setIssueCategory, issueNote, setIssueNote, issueConsent, setIssueConsent, issueImages, setIssueImages, issueImageError, setIssueImageError, addIssueImages, clipboardImages, pasteIssueImage, issues, setIssues, submissions, setSubmissions, fixer, setFixer, waitingBuild, setWaitingBuild, fixerSettings, setFixerSettings, recordings, setRecordings, activeRecordings, setActiveRecordings, clock, setClock, answerSuggestions, setAnswerSuggestions, deleteConfirm, setDeleteConfirm, deleteDocuments, setDeleteDocuments, dailyGoal, exportProfile, importProfile, loadBackend, rescan, scanned, switching, setSwitching, scanActive, shownTab, holder, submittedNow, refreshRecordings, markSubmitted, abandon, action, edit, cleanLines, importResumes, add, saveBlob, exportIssue, shareIssue, openSharedIssue, copyIssue, siteAccess, access, savePosting, checkFit, documents, download, documentLabel, copyPath, uploadFiles, listed, progressing, ready, attention, submittedCount, linkedApplication, linkedFilling, recordingHere, progress, fillRunning, onboardingSteps, fillPrerequisite };
 }
 export type PanelState = ReturnType<typeof usePanel>;
 
 function App() {
   const panel = usePanel();
-  const { action, addIssueImages, answerSuggestions, busy, checked, connected, dispatchProfile, download, error, fillRunning, issueCategory, issueConsent, issueImageError, issueImages, issueNote, issueTarget, notice, openSharedIssue, page, pasteIssueImage, profile, review, saveBlob, setAnswerSuggestions, setError, setIssueCategory, setIssueConsent, setIssueImageError, setIssueImages, setIssueNote, setIssuePrefilledFor, setIssueTarget, setIssues, setNotice, setPage, setQueue, setReview, setSharing, sharing, uploadFiles, waitingBuild } = panel;
+  const { action, addIssueImages, answerSuggestions, busy, checked, connected, dispatchProfile, download, error, fillRunning, issueCategory, issueConsent, issueImageError, issueImages, issueNote, issueTarget, notice, openSharedIssue, page, pasteIssueImage, profile, review, saveBlob, setAnswerSuggestions, setError, setIssueCategory, setIssueConsent, setIssueImageError, setIssueImages, setIssueNote, setIssueTarget, setIssues, setNotice, setPage, setQueue, setReview, setSharing, sharing, uploadFiles, waitingBuild } = panel;
   return (
     <div className="shell">
       <header>
@@ -1430,7 +1413,7 @@ function App() {
                   };
                   setIssueTarget(undefined);
                   setIssueNote("");
-                  setIssuePrefilledFor(undefined);
+                  setIssueCategory("fill-failure");
                   setIssueImages([]);
                   setIssueImageError("");
                   setIssueConsent(false);
