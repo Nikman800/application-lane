@@ -252,6 +252,13 @@ function keepsTypedValue(element: Element, method: string): boolean {
   return isTag(element, "input") && !["checkbox", "radio", "file", "hidden"].includes((element as HTMLInputElement).type);
 }
 
+// Whether a street box holds the whole saved street (or the same street
+// written another way), not a part of it.
+function holdsStreet(element: Element, values: string[]): boolean {
+  const held = (textValue(element) || "").trim().toLowerCase();
+  return values.some((value) => held === value.trim().toLowerCase() || sameStreet(textValue(element), value));
+}
+
 const textValue = (element: Element) => {
   const paylocity = element.closest(".pcty-input-select__input");
   if (paylocity) {
@@ -2740,10 +2747,17 @@ export async function interpretConfig(
       ) {
         try {
           const method = key === "address" ? "trustedType" : "react";
-          if (await fillFallback(element, values, root, globals, options, method)) {
+          let wrote = await fillFallback(element, values, root, globals, options, method);
+          // Real keystrokes can be cut short when the site blurs the box on
+          // its first key (the rest land on the page): write the whole street.
+          if (wrote && key === "address" && !holdsStreet(element, values))
+            wrote = await fillFallback(element, values, root, globals, options, "react");
+          if (wrote) {
             used.add(element);
             // Read back, as a configured write is (applyChoice).
-            if (keepsTypedValue(element, method) && (values[0] || "").trim() && !(textValue(element) || "").trim())
+            if (key === "address" && !holdsStreet(element, values))
+              state.lastReason = "The site did not keep the value it was given.";
+            else if (keepsTypedValue(element, method) && (values[0] || "").trim() && !(textValue(element) || "").trim())
               state.lastReason = "The site did not keep the value it was given.";
             else {
               results.push({ key, status: "filled" });

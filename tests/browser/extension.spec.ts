@@ -10228,6 +10228,46 @@ test("an iCIMS profile step with login and password boxes fills its contact and 
   await page.close();
 });
 
+// The street box of an iCIMS profile step is blurred by the site on its first
+// key, so real keystrokes left a part of the street and the rest went to the page.
+test("an iCIMS street box the site blurs on its first key ends holding the whole street", async () => {
+  // Real keystrokes need the debugger, which report network capture would hold.
+  await ui({ type: "SETTINGS", settings: { concurrency: 4, generationConcurrency: 2, networkCapture: "off" } });
+  const icims = atsOrigins.find((site) => site.includes(".icims.com"))!;
+  const address = "100 Test Way";
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, address } });
+  const row = (id: string, label: string, input: string) =>
+    `<div class="iCIMS_TableRow iCIMS_FieldRow_Inline"><div class="iCIMS_InfoField iCIMS_InfoField_Candidate iCIMS_TableCell"><label id="label_${id}" for="${id}">${label}</label><span class="Field_Required"><span class="Field_RequiredStar">* </span></span></div><div class="iCIMS_InfoData iCIMS_InfoData_Candidate iCIMS_TableCell">${input}</div></div>`;
+  const text = (id: string, auto: string) =>
+    `<input type="text" id="${id}" name="${id}" class="iCIMS_Forms_Global customFieldContainer iCIMS_Forms_TextField form-control" aria-required="true" i_required="true" maxlength="128" autocomplete="${auto}">`;
+  await context.route(`${icims}/jobs/4343/intern/candidate**`, (route) => route.fulfill({ contentType: "text/html",
+    body: `<!doctype html><title>Contoso: - Software Engineer Intern</title>
+      <form id="profileForm"><div class="iCIMS_ProfileFormTable iCIMS_Table">
+      ${row("PersonProfileFields.FirstName", "First Name", text("PersonProfileFields.FirstName", "given-name"))}
+      <div data-collection="PersonProfileFields.Addresses" data-index="1" class="PersonProfileFields.Addresses-1 iCIMS_TableRow iCIMS_FieldRow_Inline"><div class=" iCIMS_InfoField iCIMS_InfoField_Candidate iCIMS_CollectionField iCIMS_TableCell"><label id="label_-1_PersonProfileFields.AddressStreet1" for="-1_PersonProfileFields.AddressStreet1"><span class="iCIMS_LabelText" name="labelText">Address</span></label><span class="Field_Required"><span class="Field_RequiredStar">* </span><span class="sr-only">required.</span></span></div><div class="iCIMS_InfoData iCIMS_InfoData_Candidate iCIMS_CollectionField iCIMS_TableCell"><input type="text" id="-1_PersonProfileFields.AddressStreet1" name="-1_PersonProfileFields.AddressStreet1" class="iCIMS_Forms_Global customFieldContainer iCIMS_Forms_TextField iCIMS_Forms_Qnull iCIMS_Forms_RequiredField form-control" aria-required="true" i_required="true" bgtparse="true" maxlength="128" autocomplete="street-address"></div></div>
+      </div></form>
+      <script>
+        // The site blurs the box on its first input; later keys then land on the
+        // page, so a key pressed after that changes nothing in the box.
+        const box = document.getElementById("-1_PersonProfileFields.AddressStreet1");
+        let kept = null, keyDown = false;
+        box.addEventListener("keydown", () => { keyDown = true; });
+        box.addEventListener("keyup", () => { keyDown = false; });
+        box.addEventListener("input", (e) => {
+          if (kept === null) { kept = box.value; e.target.blur(); }
+          else if (keyDown) box.value = kept;
+        });
+      </script>` }));
+  const page = await context.newPage();
+  await page.goto(`${icims}/jobs/4343/intern/candidate?from=login&in_iframe=1`);
+  await panel.bringToFront();
+  await background(page);
+  await enqueue([page]);
+  await expect(page.locator('[id="PersonProfileFields.FirstName"]')).toHaveValue(profile.firstName, { timeout: 45000 });
+  await expect(page.locator('[id="-1_PersonProfileFields.AddressStreet1"]'), "the street box holds the whole street").toHaveValue(address, { timeout: 30000 });
+  await page.close();
+});
+
 // A checkbox beside a <label for="">: reading it built an
 // invalid selector, and the fill stopped with "0 fields filled".
 test("a checkbox beside a label with an empty for does not stop the fill", async () => {

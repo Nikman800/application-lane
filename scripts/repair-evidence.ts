@@ -127,7 +127,13 @@ const strip = (text: string) => text.replace(/\s+/g, " ").trim();
 export function findDefects(evidence: Evidence): Found {
   const defects = new Map<string, Defect>();
   const userActions = new Set<string>();
+  // A field the page now shows answered and valid (corrected by hand, or by a
+  // later step) is no longer what the last fill's note said about it: its
+  // failure stays out, or a corrected page could never be handed back.
+  const settled = new Set((evidence.frames || []).flatMap((frame) => (frame.observation?.fields || [])
+    .filter((field) => (field.value || "").trim() && !field.invalid && !field.fillWarning).map((field) => labelKey(field.label))));
   const add = (kind: DefectKind, field: string | undefined, detail: string) => {
+    if (field && (kind === "widget" || kind === "rejected" || kind === "empty-answerable") && settled.has(labelKey(field))) return;
     const id = defectId(kind, field ? labelKey(field) : undefined, detail);
     if (!defects.has(id)) defects.set(id, { id, kind, ...(field ? { field: strip(field).slice(0, 300) } : {}), detail: strip(detail).slice(0, 600), status: "open", seenIn: evidence.id });
   };

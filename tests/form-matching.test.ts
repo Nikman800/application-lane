@@ -2832,6 +2832,15 @@ test("Riot Games' Greenhouse lists: Other as None of the above, a business-fluen
   assert.equal(pickListOption(heard, ["Company Website", "Linkedin", "Employee Referral", "Source not in list"], (option) => option), "Source not in list");
   // A list with no plain Other, only "Other Job Board" (and "Event Other", an event): the job board.
   assert.equal(pickListOption(heard, ["Acme Careers", "I was referred by an Employee", "Event Other", "Glassdoor", "LinkedIn", "Other Job Board", "Zip Recruiter"], (option) => option), "Other Job Board");
+  // An iCIMS list with each source under its heading and no plain Other: the
+  // job board's Other, not a career fair's or a referral's.
+  const headed = ["Browsing Contoso.com web site", "Career Fair - Other", "Diversity Conferences/Associations - Other", "Job Board - Other", "Job Posting",
+    "Contoso Recruiter - Other", "Referral/Recommendation - Other", "Social Networking - Other", "University Careers Posting"];
+  assert.equal(pickListOption(heard, headed, (option) => option), "Job Board - Other");
+  assert.equal(proposals([{ ...hear, kind: "select", options: headed }], speaker)[0] && pickListOption(proposals([{ ...hear, kind: "select", options: headed }], speaker)[0], headed, (option) => option), "Job Board - Other");
+  // The box after it names the source.
+  const info = field("If applicable, please provide info.", { id: "info", kind: "text", required: false });
+  assert.equal(proposals([{ ...hear, kind: "select", options: headed, value: "Job Board - Other" }, info], speaker).find((p) => p.fieldId === "info")?.value, "Application Lane");
   // A multi-select of languages: the fluent one, never the basic one.
   const fluent = field("In which language(s) are you business fluent?", { id: "fluent", kind: "combobox" });
   const languages = proposals([fluent], speaker)[0];

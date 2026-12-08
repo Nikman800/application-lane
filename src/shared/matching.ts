@@ -2819,7 +2819,10 @@ function hearAbout(field: Field, profile: Profile): Answer | "leave" | undefined
     // Adatum's list: the applicant picked it.
     "Source not in list", "Not in list", "Not listed", "Source not listed", "Not listed above",
     // A list with no plain Other, only "Other Job Board" (an Avature form).
-    "Other Job Board", "Other Job Site", "Other Website"];
+    "Other Job Board", "Other Job Site", "Other Website",
+    // iCIMS lists each source under its heading, with no plain Other: "Job
+    // Board - Other", "Social Networking - Other" (one employer's).
+    "Job Board - Other", "Job Board – Other", "Job Boards - Other", "Online Job Board - Other"];
   // One box of a "select all that apply" list: the applicant's source, or Other.
   if (field.kind === "checkbox" && field.question) {
     const option = normalize(field.label.startsWith(field.question) ? field.label.slice(field.question.length) : field.label);
@@ -2916,10 +2919,13 @@ function hearAboutSpecify(field: Field, fields: Field[], profile: Profile): stri
   // ("If "Industry Conference" or "Other," please provide more details",
   // one employer's Ashby).
   if (!/^(please specify|specify|if other|other|if other please specify|please specify other|other please specify|if you selected other)\b/.test(label) && !/\bplease specify\b/.test(label) &&
-      !(/^if\b.*\bother\b/.test(label) && /\b(specify|provide (more |further |additional )?details?|explain|tell us more|describe|elaborate)\b/.test(label))) return undefined;
+      !(/^if\b.*\bother\b/.test(label) && /\b(specify|provide (more |further |additional )?details?|explain|tell us more|describe|elaborate)\b/.test(label)) &&
+      // "If applicable, please provide info." under an iCIMS source list.
+      !/^if applicable,? (please )?(provide|give|enter|specify)( more| further| additional)? (info|information|details?)\b/.test(label)) return undefined;
   const at = fields.indexOf(field);
   const before = fields.slice(Math.max(0, at - 3), at).reverse().find((other) => hearQuestion.test(normalize(other.question || other.label)));
-  if (!before || !/^others?\b/i.test((before.value || "").trim())) return undefined;
+  // Its Other, however the list words it ("Job Board - Other", "Other Job Board").
+  if (!before || !/\bothers?\b/i.test((before.value || "").trim())) return undefined;
   const sources = heardSources(profile);
   return sources.includes(HEARD_DEFAULT) ? HEARD_DEFAULT : sources[0];
 }

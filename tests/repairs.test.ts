@@ -276,3 +276,13 @@ test("a list that holds an option's code is no wrong value when the option's tex
   ] } }] });
   assert.deepEqual(found.defects.map((defect) => defect.field), ["Region"]);
 });
+
+// A list the fill could not pick from, answered on the page afterwards (by the
+// applicant or the fixer): the last fill's note about it is out of date, and a
+// corrected page must be able to be handed back.
+test("a fill's failure note for a field the page now shows answered is no defect", () => {
+  const missing = ["Veteran status: not filled (Paused, protected, stale, or focused field. The field already failed in this fill.).", "Site validation failed: Veteran status", "Ethnicity: not filled (The field already failed in this fill.)."];
+  const fields = [{ label: "Veteran status", kind: "combobox", required: true, value: "I am not a Veteran" }, { label: "Ethnicity", kind: "combobox", required: true, value: "" }];
+  const found = findDefects({ id: "c", applicationId: APP, application: { missing }, frames: [{ observation: { fields } }] });
+  assert.deepEqual(found.defects.map((defect) => defect.field), ["Ethnicity"]);
+});
