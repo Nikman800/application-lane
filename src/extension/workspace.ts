@@ -2,7 +2,9 @@ import type { Application, QueueState, RelatedTab } from "../shared/model";
 
 // Hosted job boards put the employer in the path, not the host.
 const sharedBoardHosts = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|smartrecruiters\.com|workable\.com)$|^ats\.rippling\.com$/;
-const genericCompany = /^(job-boards|boards|jobs|apply|careers|www|application|ats)$/i;
+// A careers site split by region (careers-emea.acme.com, jobs-apac.…)
+// is as generic: one application was filed under its region label.
+const genericCompany = /^(job-boards|boards|jobs?|apply|careers?|www|application|ats)(-(americas?|emea|apac|asia|europe|eu|us|usa|na|latam|global|intl|international))?$/i;
 const titleCase = (slug: string) =>
   slug
     .replace(/[-_]+/g, " ")
@@ -84,7 +86,7 @@ export function migrateQueue(
         company:
           legacy.company && !genericCompany.test(legacy.company)
             ? legacy.company
-            : companyFor(legacy.url, legacy.tabs?.[0]?.title || legacy.title),
+            : companyFor(legacy.sourceUrl || legacy.url, legacy.tabs?.[0]?.title || legacy.title),
         workflowStage:
           legacy.workflowStage ||
           (legacy.status === "cancelled"

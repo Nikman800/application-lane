@@ -109,6 +109,10 @@ test("company names come from the job board path or title, not the board host", 
   // Greenhouse's embedded form names its board in "for".
   assert.equal(companyFor("https://job-boards.greenhouse.io/embed/job_app?for=acme&token=123"), "Acme");
   assert.equal(companyFor("https://acme.wd5.myworkdayjobs.com/x"), "acme");
+  // A careers site split by region names the employer in the next label.
+  assert.equal(companyFor("https://careers-emea.acme.com/hatci/job/Intern/123/?ats=successfactors"), "acme", "a regional careers host names the employer after it");
+  const regional = migrateQueue({ schemaVersion: 2, settings: { concurrency: 4, generationConcurrency: 2 }, applications: [{ id: "b", url: "https://career8.successfactors.com/portalcareer?x=1", sourceUrl: "https://careers-emea.acme.com/job/1", company: "careers-emea", title: "Intern", status: "awaiting-user" }] } as unknown as QueueState);
+  assert.equal(regional.applications[0].company, "acme");
   assert.equal(
     companyFor("https://example.com/job", "Work at Home Specialist"),
     "example",
