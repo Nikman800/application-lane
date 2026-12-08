@@ -334,6 +334,7 @@ export async function fillFieldFallback(app: Application, message: any) {
       throw new Error("Make this tab the application's fill target, then review again.");
     app.operation++;
     fillOperation = app.operation;
+    app.stepUnfilled = false;
     touch(app, "filling", "Filling reviewed AI suggestions…");
     await persist();
     for (const snapshot of session.frames) {

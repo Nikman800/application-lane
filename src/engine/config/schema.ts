@@ -112,6 +112,8 @@ export type SelectorConfig = {
   removeExtraButtonPath?: string[];
   reverse?: boolean;
   savedRowPath?: string | string[];
+  editSavedPath?: string | string[];
+  editSavedKeys?: string[];
   time?: number;
   value?: JsonValue;
   valueElementTime?: number;
@@ -156,6 +158,8 @@ export const selectorObjectSchema: z.ZodType<SelectorConfig> = z.lazy(() =>
       removeExtraButtonPath: z.array(z.string()).optional(),
       reverse: z.boolean().optional(),
       savedRowPath: pathSchema.optional(),
+      editSavedPath: pathSchema.optional(),
+      editSavedKeys: z.array(z.string()).optional(),
       time: z.number().nonnegative().optional(),
       value: jsonValueSchema.optional(),
       valueElementTime: z.number().nonnegative().optional(),

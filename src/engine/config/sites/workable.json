@@ -78,6 +78,13 @@
             ".//div[@data-ui='education']//div[@data-ui='editor']"
           ],
           "savedRowPath": ".//div[@data-ui='education']//div[@data-ui='group']",
+          "editSavedPath": "(.//*[@data-ui='edit-section'] | ./ancestor::li[1]//*[@data-ui='edit-section'])",
+          "editSavedKeys": [
+            "start_date_slashes_mmyyyy",
+            "currently_working",
+            "end_date_slashes_mmyyyy",
+            "save"
+          ],
           "time": 5000,
           "inputSelectors": [
             [
@@ -140,6 +147,13 @@
             ".//div[@data-ui='experience']//div[@data-ui='editor']"
           ],
           "savedRowPath": ".//div[@data-ui='experience']//div[@data-ui='group']",
+          "editSavedPath": "(.//*[@data-ui='edit-section'] | ./ancestor::li[1]//*[@data-ui='edit-section'])",
+          "editSavedKeys": [
+            "start_date_slashes_mmyyyy",
+            "currently_working",
+            "end_date_slashes_mmyyyy",
+            "save"
+          ],
           "time": 5000,
           "inputSelectors": [
             [

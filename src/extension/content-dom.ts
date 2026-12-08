@@ -426,11 +426,13 @@ export function controlledList(element: Element): HTMLElement | null {
 // (SmartRecruiters' spl-select-option), its text slotted from outside.
 // Entries a list only slots in from the component around it count as its
 // own: SmartRecruiters' phone Country code list is a <slot> drawing the
-// spl-select-options of its spl-select.
+// spl-select-options of its spl-select. A select-only list's
+// spl-select-option draws no role="option" at all (its text in a nested
+// spl-truncate): the component itself is the entry, taken by a click.
 export function shadowedOptions(list: Element): HTMLElement[] {
   const children = [...list.children].flatMap((child) => child instanceof HTMLSlotElement ? child.assignedElements({ flatten: true }) : [child]);
   return children.filter((child): child is HTMLElement =>
-    child instanceof HTMLElement && !child.matches('[role="option"]') && Boolean(deepOption(child)));
+    child instanceof HTMLElement && !child.matches('[role="option"]') && (Boolean(deepOption(child)) || child.localName === "spl-select-option"));
 }
 
 export function deepOption(host: Element): HTMLElement | null {

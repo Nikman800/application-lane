@@ -38,6 +38,7 @@ export async function run(app: Application, operation: number) {
   // whole 40 s a step's answers took, saying "Filling confirmed profile
   // fields…" while nothing was written (Proseware).
   const waitingOnJob = app.status === "preparing";
+  app.stepUnfilled = false;
   if (!waitingOnJob) {
     touch(app, "inspecting", "Reading application fields…");
     await persist();

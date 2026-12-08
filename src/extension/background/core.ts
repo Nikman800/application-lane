@@ -352,6 +352,7 @@ export async function endOnStepChange(app: Application) {
   app.completedAt = Date.now();
   app.explicitFill = false;
   app.continueAfterSiteFill = false;
+  app.stepUnfilled = true;
   const attempt = app.attempts.at(-1);
   if (attempt && !attempt.completedAt) {
     attempt.completedAt = Date.now();

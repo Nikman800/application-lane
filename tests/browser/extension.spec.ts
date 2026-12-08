@@ -10246,6 +10246,60 @@ test("a Workable entry added above the saved cards gets its own row and is saved
   await page.close();
 });
 
+// one employer's Workable form: entries from a resume parse are saved cards
+// with no Period line, and the form stays "unsaved" with them.
+test("a Workable saved card without dates gets them", async () => {
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile,
+    education: [
+      { organization: "Pennsylvania State University", title: "Bachelor of Science", fieldOfStudy: "Computer Science", startDate: "2020-09", endDate: "2024-06", location: "University Park, PA", details: "" },
+      { organization: "Virginia Tech", title: "Master of Science", fieldOfStudy: "Data Science", startDate: "2024-08", endDate: "2026-05", location: "Blacksburg, VA", details: "" },
+    ] } });
+  await context.route(`${workableOrigin}/acme/j/CARD321MNO4/apply**`, (route) => route.fulfill({ contentType: "text/html",
+    body: `<!doctype html><title>Apply</title><main><form data-ui="application-form">
+      <label for="firstname">First name</label><input id="firstname" name="firstname">
+      <div data-ui="education"><p>Education</p><button data-ui="add-section" aria-label="Add Education" type="button">+ Add</button>
+        <ul>
+          <li id="psu"><div data-ui="group"><dl><dt>School</dt><dd><span>Pennsylvania State University</span></dd></dl><dl><dt>Field of study</dt><dd><span>Computer Science</span></dd></dl><a data-ui="edit-section" aria-label="Edit" role="button" tabindex="0"></a></div></li>
+          <li id="vt"><div data-ui="group"><dl><dt>School</dt><dd><span>Virginia Tech</span></dd></dl><dl><dt>Period</dt><dd><span>August 2024 - May 2026</span></dd></dl><a data-ui="edit-section" aria-label="Edit" role="button" tabindex="0"></a></div></li>
+        </ul></div>
+      </form></main><script>
+        window.edits = [];
+        window.adds = 0;
+        document.querySelector('[aria-label="Add Education"]').addEventListener('click', () => window.adds++);
+        for (const li of document.querySelectorAll('li')) {
+          li.querySelector('[data-ui="edit-section"]').addEventListener('click', () => {
+            window.edits.push(li.id);
+            const school = li.querySelector('span').textContent;
+            li.innerHTML = '<div data-ui="editor"><label><span id="school_label">School</span><input id="school" name="school" aria-labelledby="school_label"></label>'
+              + '<label><span id="start_date_label">Start date</span><input id="start_date" name="start_date" type="text" placeholder="MM/YYYY" aria-labelledby="start_date_label"></label>'
+              + '<label><span id="end_date_label">End date</span><input id="end_date" name="end_date" type="text" placeholder="MM/YYYY" aria-labelledby="end_date_label"></label>'
+              + '<button type="button" data-ui="save-section">Update</button></div>';
+            const input = li.querySelector('#school');
+            input.value = school;
+            const state = { start_date: "", end_date: "" };
+            for (const name of ["start_date", "end_date"]) {
+              const box = li.querySelector('#' + name);
+              box.addEventListener('input', () => {
+                if (box.value.length - state[name].length > 1) box.value = state[name];
+                else state[name] = box.value;
+              });
+            }
+            li.querySelector('[data-ui="save-section"]').addEventListener('click', () => {
+              li.innerHTML = '<div data-ui="group"><dl><dt>School</dt><dd><span>' + input.value + '</span></dd></dl><dl><dt>Period</dt><dd><span>' + state.start_date + ' - ' + state.end_date + '</span></dd></dl></div>';
+            });
+          });
+        }
+      </script>` }));
+  const page = await context.newPage();
+  await page.goto(`${workableOrigin}/acme/j/CARD321MNO4/apply/`);
+  await enqueue([page]);
+  await expect(page.locator("#psu"), "a saved card without dates gets them").toContainText("Period09/2020 - 06/2024", { timeout: 45000 });
+  await expect(page.locator("#psu")).toContainText("Pennsylvania State University");
+  expect(await page.evaluate(() => (window as any).edits), "a card that already shows a period is left alone").toEqual(["psu"]);
+  expect(await page.evaluate(() => (window as any).adds), "no entry is added").toBe(0);
+  await page.close();
+});
+
 // one employer's Workable form: the date inputs of an entry's inline editor
 // (MM/YYYY, react-datepicker) keep their value in component state and take
 // only what is typed a key at a time. A whole value set at once is put back
@@ -24518,6 +24572,74 @@ test("with AI filling automatically, trying it again is offered only when someth
   }
 });
 
+// The page moved to another step while a fill ran: the new step waits for
+// Fill this step, and the AI step has not looked at it, so the panel does not
+// list its questions as ones "the automatic AI step did not cover".
+test("with AI filling automatically, a step the fill has not run on lists no unfilled card", async () => {
+  const providerServer = createServer(async (req, res) => {
+    for await (const _chunk of req);
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ suggestions: [] }) } }] }));
+  });
+  providerServer.listen(0, "127.0.0.1");
+  await once(providerServer, "listening");
+  try {
+    appConfig.endpoint = `http://127.0.0.1:${(providerServer.address() as { port: number }).port}/v1`;
+    await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, education: [{ organization: "Penn State", title: "Bachelor of Science", fieldOfStudy: "Data Science", startDate: "2024-08", endDate: "2099-05", location: "", details: "" }] } });
+    await ui({ type: "SETTINGS", settings: { concurrency: 4, generationConcurrency: 2, modelFill: "auto", legalQuestions: "manual" } });
+    await panel.reload();
+    await context.route(`${talNetOrigin}/step-moved`, (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><title>Application</title><main id="step"><h1>Application</h1><form>
+          <label for="email">Email</label><input id="email" type="email" required>
+          <button type="submit">Next</button></form></main>`,
+      }),
+    );
+    const page = await context.newPage();
+    await page.goto(`${talNetOrigin}/step-moved`);
+    const tabId = (await panel.evaluate(async () => chrome.tabs.query({}))).find((tab) => tab.url === page.url())!.id!;
+    // The page moves to its next step while the fill writes the first: the
+    // page script answers the old document's command with "The page document changed."
+    await worker.evaluate((tabId) => {
+      const original = chrome.tabs.sendMessage.bind(chrome.tabs);
+      let fired = false;
+      chrome.tabs.sendMessage = (async (...args: any[]) => {
+        if (!fired && args[0] === tabId && args[1]?.type === "CONFIG_FILL") {
+          fired = true;
+          throw Error("The page document changed.");
+        }
+        return original(...args as Parameters<typeof chrome.tabs.sendMessage>);
+      }) as typeof chrome.tabs.sendMessage;
+    }, tabId);
+    await ui({ type: "TRACK_ITEMS", items: [{ url: page.url(), tabId }] });
+    await ui({ type: "FILL_STEP", id: (await state()).applications[0].id, tabId });
+    const app = async () => (await state()).applications[0];
+    await expect.poll(async () => (await app()).note, { timeout: 60_000 }).toContain("The page moved to another step");
+    await page.evaluate(() => {
+      document.getElementById("step")!.innerHTML = '<h1>Screening</h1><form><label for="years2">Years Completed</label><input id="years2" required><label for="pet2">Favorite Pet</label><input id="pet2" required></form>';
+    });
+    await panel.reload();
+    await page.bringToFront();
+    const review = panel.getByRole("region", { name: "AI review for unfilled fields", exact: true });
+    await expect(panel.getByRole("button", { name: "Scan remaining fields" })).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1500);
+    await expect(review, "a step the fill has not run on lists no unfilled card").toHaveCount(0);
+    await expect(panel.getByRole("button", { name: /Try AI again|Ask AI for suggestions/ })).toHaveCount(0);
+    // Once a fill runs on the step, the usual logic applies again.
+    await ui({ type: "FILL_STEP", id: (await app()).id, tabId });
+        await expect.poll(async () => (await app()).status, { timeout: 60_000 }).toMatch(/^(ready|awaiting-user)$/);
+    await expect.poll(async () => (await app()).stepUnfilled, { timeout: 30000 }).toBeFalsy();
+    const saved = await ui({ type: "API", path: "/v1/profile" });
+    await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...saved, location: "Phoenix, Arizona" } });
+    await panel.reload();
+    await page.bringToFront();
+    await expect(review, "after a fill on the step, the usual offer returns").toBeVisible({ timeout: 20000 });
+  } finally {
+    await new Promise<void>((resolve) => providerServer.close(() => resolve()));
+  }
+});
+
 // Workable's Yes/No questions: two required
 // questions about the applicant's coding experience, each a radiogroup of
 // "YES" and "NO" options wrapping hidden radios, were left unanswered. With
@@ -27007,4 +27129,61 @@ test("Oracle's Major list has the core of a long field of study chosen", async (
   await page.goto(`${oracleOrigin}/hcmUI/CandidateExperience/en/sites/CX_1/job/1/apply/section/2`);
   await enqueue([page]);
   await expect(page.locator("#major-49")).toHaveValue("Data Science", { timeout: 60000 });
+});
+
+// SmartRecruiters' select-only lists (a gender, a language level, an enrollment
+// status): an spl-autocomplete whose input sits in an spl-input's shadow root
+// inside an spl-dropdown's trigger, and whose menu (div[slot=menu]
+// [role=listbox]) holds spl-select-options that draw no role="option" of
+// their own, their text in a nested spl-truncate. Only a click on the entry
+// takes it. The fill never found the options and left the list empty.
+test("SmartRecruiters' select-only lists of option components with no drawn option role are chosen", async () => {
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, gender: "Male", education: [{ organization: "Penn State", title: "Masters of Science", startDate: "2025-08-21", endDate: "2099-12-13" }] } });
+  await context.route(`${smartRecruitersOrigin}/**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><title>Screening</title><main><form onsubmit="return false"><div id="gender-slot"></div></form></main><script>{
+        customElements.define("spl-select-option", class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: "open" }).innerHTML = '<div class="c-spl-select-option"><slot></slot></div>'; } });
+        customElements.define("spl-truncate", class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: "open" }).innerHTML = '<span><slot></slot></span>'; } });
+        const names = ["Male", "Female", "Non-binary", "Prefer not to say"];
+        const id = "question_gender";
+        const box = document.createElement("spl-autocomplete");
+        box.setAttribute("data-test", "question-gender");
+        box.setAttribute("placeholder", "Gender");
+        box.setAttribute("aria-label", "Gender");
+        box.id = id;
+        const root = box.attachShadow({ mode: "open" });
+        root.innerHTML = '<div><spl-internal-form-field><spl-dropdown><div slot="trigger"><spl-input placeholder="Gender"></spl-input></div><div slot="menu" role="listbox" id="menu-' + id + '" hidden></div></spl-dropdown></spl-internal-form-field></div>';
+        const dropdown = root.querySelector("spl-dropdown");
+        dropdown.attachShadow({ mode: "open" }).innerHTML = '<slot name="trigger"></slot><div class="menu"><slot name="menu"></slot></div>';
+        const field = root.querySelector("spl-input");
+        field.attachShadow({ mode: "open", delegatesFocus: true }).innerHTML = '<label>Gender</label><input type="text" readonly autocomplete="off" role="combobox" aria-label="Gender" aria-controls="menu-' + id + '" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false">';
+        document.getElementById("gender-slot").append(box);
+        const input = field.shadowRoot.querySelector("input");
+        const menu = root.querySelector('[role="listbox"]');
+        const close = () => { menu.hidden = true; input.setAttribute("aria-expanded", "false"); };
+        const open = () => {
+          if (!menu.hidden) return;
+          menu.innerHTML = names.map((name, index) => '<spl-select-option value="' + index + '"><div><spl-truncate title="' + name + '">' + name + '</spl-truncate></div></spl-select-option>').join("");
+          for (const option of menu.querySelectorAll("spl-select-option")) option.addEventListener("click", (event) => {
+            if (!event.isTrusted) return;
+            const value = option.textContent.trim();
+            input.value = value; box.setAttribute("value", option.getAttribute("value"));
+            box.dispatchEvent(new CustomEvent("spl-change", { detail: value }));
+            close();
+          });
+          menu.hidden = false; input.setAttribute("aria-expanded", "true");
+        };
+        input.addEventListener("click", open);
+        input.addEventListener("keydown", (event) => { if (event.key === "ArrowDown") { event.preventDefault(); open(); } });
+        document.addEventListener("mousedown", (event) => { if (!event.composedPath().includes(box)) close(); });
+      }</script>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${smartRecruitersOrigin}/oneclick-ui/company/Acme/publication/1/screening`);
+  await panel.bringToFront();
+  await background(page);
+  await enqueue([page]);
+  await expect.poll(() => page.evaluate(() => document.getElementById("question_gender")!.shadowRoot!.querySelector("spl-input")!.shadowRoot!.querySelector("input")!.value), { timeout: 45_000, message: "the select-only list takes its option" }).toBe("Male");
 });

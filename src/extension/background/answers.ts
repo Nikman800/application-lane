@@ -77,6 +77,7 @@ export async function fillReviewedAnswers(app: Application, message: any) {
     if (session.tabId !== app.tabId) throw new Error("Make this tab the application's fill target, then draft again.");
     app.operation++;
     fillOperation = app.operation;
+    app.stepUnfilled = false;
     touch(app, "filling", "Filling reviewed answers…");
     await persist();
     for (const snapshot of session.frames) {

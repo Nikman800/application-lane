@@ -3153,7 +3153,28 @@ async function fillRowChoice(
         );
         matchedScopes = new Map([...rematched].map(([at, scope]) => [unsaved[at].index, scope]));
       }
+      // A saved card showing no dates (the entry came from a resume parse)
+      // while its profile row has them is reopened, and only its dates are
+      // typed and saved: the site calls the form unsaved with such a card.
+      const reopen = new Map<number, Element>();
+      if (selector.editSavedPath && collection) {
+        for (const index of saved) {
+          const row = rows[index];
+          if (!row?.startDate) continue;
+          const organization = plainText(row.organization);
+          const subject = plainText(row.fieldOfStudy || row.title);
+          const cards = savedTileElements.filter((tile) => {
+            const text = ` ${plainText(tileText(tile))} `;
+            return !/\bperiod\b/.test(text) && ((Boolean(organization) && text.includes(` ${organization} `)) || (Boolean(subject) && text.includes(` ${subject} `)));
+          });
+          const edit = cards
+            .flatMap((card) => paths(selector.editSavedPath).flatMap((path) => queryXPathAll(root, path, card)))
+            .find((candidate) => candidate.isConnected);
+          if (edit) reopen.set(index, edit);
+        }
+      }
       options.note?.({
+        ...(reopen.size ? { reopen: [...reopen.keys()] } : {}),
         rows: collection,
         profileRows: rows.length,
         pageRows: existingScopes.length,
@@ -3165,7 +3186,7 @@ async function fillRowChoice(
         index < Math.min(rows.length, selector.limit ?? rows.length);
         index++
       ) {
-        if (saved.has(index)) continue;
+        if (saved.has(index) && !reopen.has(index)) continue;
         const substituteIndex = (path: string) =>
           path
             .replaceAll("%INDEX0%", String(index))
@@ -3196,7 +3217,22 @@ async function fillRowChoice(
         const otherEntry = (row: Element) =>
           [...visitedScopes].some((visited) => visited === row || visited.contains(row) || row.contains(visited)) &&
           !(selector.allowReuse && fresh(row));
-        let scope: Element | undefined = matchedScopes.size
+        let reopened: Element | undefined;
+        if (reopen.has(index)) {
+          const before = new Set(containerPaths.flatMap((path) => queryXPathAll(root, substituteIndex(path), context)));
+          await (options.execute || defaultExecute)({ element: reopen.get(index)!, globals, method: "click", signal: options.signal, values: [] });
+          for (
+            const deadline = (options.now?.() ?? Date.now()) + (selector.time ?? 5_000);
+            !reopened && (options.now?.() ?? Date.now()) < deadline;
+          ) {
+            reopened = containerPaths
+              .flatMap((path) => queryXPathAll(root, substituteIndex(path), context))
+              .find((row) => !before.has(row) && !otherEntry(row));
+            if (!reopened) await sleep(options.pollMs ?? 100, options.signal);
+          }
+          if (!reopened) continue;
+        }
+        let scope: Element | undefined = reopened ? reopened : matchedScopes.size
           ? matchedScopes.get(index)
           : containerPaths.flatMap((path) =>
               queryXPathAll(root, substituteIndex(path), context),
@@ -3348,7 +3384,9 @@ async function fillRowChoice(
             containerPath: [],
             containerRequired: false,
             inputSelectors: historySelectors(
-              selector.inputSelectors,
+              reopened && selector.editSavedKeys
+                ? selector.inputSelectors.filter(([name]) => selector.editSavedKeys!.includes(name))
+                : selector.inputSelectors,
               collection,
               index,
             ),

@@ -516,7 +516,7 @@ export type Observation = {
   // that keeps the form apart from the posting, usually the posting.
   referrer?: string;
 };
-export const CONTENT_VERSION = "2026-12-07-gpa-by-level";
+export const CONTENT_VERSION = "2026-12-07-spl-select-step-card-workable-reopen";
 export type Proposal = {
   fieldId: string;
   value: string;
@@ -909,6 +909,9 @@ export type Application = {
   siteFillPending?: boolean;
   // Continue this fill once the site finishes rewriting the form.
   continueAfterSiteFill?: boolean;
+  // The page moved to another step while a fill ran; the fill has not run on
+  // the new one yet. Cleared when a fill starts.
+  stepUnfilled?: boolean;
   // The applicant asked to replace documents the site already held (a
   // resume Amazon stores with the account) with this application's own, for
   // the next fill only, whatever the Pre-filled answers setting.

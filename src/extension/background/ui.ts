@@ -233,9 +233,12 @@ export async function uiMessage(message: any) {
     const looked = pass?.settledIds ?? (pass?.finished ? pass.fieldIds : []);
     const lookedAt = (problem: (typeof scanned.problems)[number]) =>
       pass?.settledKeys ? pass.settledKeys.includes(lookedKey(problem)) : looked.includes(problem.fieldId);
-    const askAgain = modelFills().mode !== "auto" || !pass || pass.tabId !== message.tabId ||
-      pass.profileRevision !== profile.revision ||
-      scanned.problems.some((problem) => !lookedAt(problem));
+    // A step the fill has not run on yet (after a step change) waits for Fill
+    // this step; the AI step has not looked at it, so nothing is "uncovered".
+    const askAgain = modelFills().mode !== "auto" ||
+      (!app.stepUnfilled &&
+        (!pass || pass.tabId !== message.tabId || pass.profileRevision !== profile.revision ||
+          scanned.problems.some((problem) => !lookedAt(problem))));
     return { ...scanned, autoFill: modelFills().mode === "auto", askAgain: askAgain && !app.assisting };
   }
   if (message.type === "DRAFT_FIELD_FALLBACK")
