@@ -1531,7 +1531,14 @@ function studyAndPayAnswer({ field, profile, label, saved, asked, educationRow }
   // with no GPA saved for that degree it is left.
   const earned = /\b(highest|most recent|last) (earned|completed|conferred) degree\b|\b(highest|most recent) degree (earned|completed|conferred)\b/.test(label);
   const finished = latestRow(profile.education.filter((row) => !row.current && !(row.endDate && row.endDate.slice(0, 10) > localDate())));
-  const gpaRow = educationRow ?? (earned ? (finished?.gpa?.trim() ? finished : undefined) : latestRow(profile.education.filter((row) => row.gpa?.trim())));
+  // One asked of a degree level ("GPA (Undergraduate)", "GPA (Doctorate)", a
+  // Greenhouse form's three lists) is that level's row's, or none: each list
+  // got the master's GPA.
+  const levelAsked = !educationRow && /\b(c?gpa|grade point average)\b/.test(label)
+    ? /\bundergrad\w*|\bbachelor\w*/.test(label) ? "bachelor" : /\b(doctora\w*|ph ?d)\b/.test(label) ? "doctorate" : /\b(graduate|master\w*)\b/.test(label) ? "master" : undefined
+    : undefined;
+  const ofLevel = levelAsked ? latestRow(profile.education.filter((row) => (degreeLevel(row.title) === "mba" ? "master" : degreeLevel(row.title)) === levelAsked && row.gpa?.trim())) : undefined;
+  const gpaRow = educationRow ?? (levelAsked ? ofLevel : earned ? (finished?.gpa?.trim() ? finished : undefined) : latestRow(profile.education.filter((row) => row.gpa?.trim())));
   const gpa = gpaRow?.gpa?.trim() || "";
   // A box to write in that asks for several parts of one's education at once
   // ("…your highest level of education including the school you attended,

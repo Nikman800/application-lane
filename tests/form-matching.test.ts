@@ -3740,3 +3740,17 @@ test("an AI screening opt-in question takes the saved AI screening choice", () =
   // Not saved: theirs to answer.
   assert.equal(ask(undefined), undefined);
 });
+
+// A Greenhouse form's three GPA lists, one per degree level: each got the
+// master's GPA, the undergraduate and doctorate ones included.
+test("a GPA question naming a degree level takes only that level's GPA", () => {
+  const student = profileSchema.parse({ ...profile, education: [
+    { organization: "Penn State", title: "Master of Science", startDate: "2025-08-21", endDate: "2099-12-13", gpa: "3.84", gpaScale: "4" },
+    { organization: "Virginia Tech", title: "Bachelor of Science", startDate: "2020-09-01", endDate: "2024-06-15" },
+  ] });
+  const ask = (label: string) => proposals([field(label, { kind: "combobox", options: [] })], student)[0]?.value;
+  assert.equal(ask("GPA (Graduate)"), "3.84");
+  assert.equal(ask("GPA (Undergraduate)"), undefined, "a level with no saved GPA gets none");
+  assert.equal(ask("GPA (Doctorate)"), undefined, "a level not studied gets none");
+  assert.equal(ask("What is your GPA?"), "3.84");
+});
