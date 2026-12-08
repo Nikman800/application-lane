@@ -53,7 +53,9 @@ async function harness(options: {
   pid?: number;
   stateDir?: string;
   onSleep?: (clock: number) => Promise<void> | void;
+  notReady?: number;
 }) {
+  let notReady = options.notReady || 0;
   const stateDir = options.stateDir || await mkdtemp(join(tmpdir(), "lane-ship-"));
   let clock = T;
   const events: string[] = [];
@@ -85,6 +87,10 @@ async function harness(options: {
     },
     build: async () => { events.push("build"); },
     swap: async () => { events.push("swap"); },
+    ready: async () => {
+      events.push("ready?");
+      return notReady-- <= 0;
+    },
     refill: async (id) => {
       events.push(`refill:${id}`);
       running.add(id);
@@ -148,6 +154,21 @@ test("a reload refused for a report opened after the lock is tried again", async
   const h = await harness({ replies: { reload: ["Not reloaded: the applicant is writing a report. Try again when it is sent."] } });
   assert.equal(await shipCommand(h.ctx)(), true);
   assert.equal(h.events.filter((event) => event === "reload").length, 2);
+});
+
+// The first live ship: its refill went out while commands still reached the
+// old worker's connection, and failed with "The extension did not answer".
+test("refills wait until the reloaded extension answers on the new build", async () => {
+  const h = await harness({ apps: [app("aaa111", "https://a.example/")], words: ["aaa111"], notReady: 3 });
+  assert.equal(await shipCommand(h.ctx)(), true);
+  const reload = h.events.indexOf("reload");
+  assert.deepEqual(h.events.slice(reload + 1), ["ready?", "ready?", "ready?", "ready?", "refill:aaa111"], "refills start only once the extension answers on the new build");
+});
+
+test("an extension that never answers on the new build fails the ship before any refill", async () => {
+  const h = await harness({ apps: [app("aaa111", "https://a.example/")], words: ["aaa111"], notReady: 1000 });
+  await assert.rejects(shipCommand(h.ctx)(), /did not answer on the new build within 120 s/);
+  assert.ok(!h.events.includes("refill:aaa111"));
 });
 
 test("a reload that keeps failing releases the hold so the applicant's fills start again", async () => {

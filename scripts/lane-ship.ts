@@ -43,6 +43,9 @@ export type ShipContext = {
   build: () => Promise<void>;
   // Puts the staged build where Chrome loads it from.
   swap: () => Promise<void>;
+  // Whether the extension answers for this application on the build now in
+  // dist/extension.
+  ready: (applicationId: string) => Promise<boolean>;
   // One repair refill on the new build (lane refill <app> --reload --json).
   refill: (applicationId: string, reason: string) => Promise<{ ok: boolean; output: string }>;
   alive: (pid: number) => boolean;
@@ -55,6 +58,8 @@ export type ShipContext = {
 // own new fills wait meanwhile too, so it is kept short: a fill rarely runs
 // longer.
 export const QUIET_WAIT_MS = 6 * 60_000;
+// How long the reloaded extension has to answer on the new build.
+export const RECONNECT_MS = 120_000;
 const BUSY = ["inspecting", "preparing", "filling"];
 const flagValues = (words: string[], flag: string) => words.flatMap((word, index) => (words[index - 1] === flag ? [word] : []));
 const positional = (words: string[]) => words.filter((word, index) => !word.startsWith("--") && !words[index - 1]?.startsWith("--"));
@@ -197,6 +202,19 @@ export function shipCommand(ctx: ShipContext) {
       // The applicant's fills must not stay held for a reload that failed.
       if (mode === "locked") await ctx.send("update-hold", undefined, "release");
       throw error;
+    }
+    // The reloaded extension takes a while to connect again, and until its
+    // queue reaches the backend, commands for its applications go to the
+    // old worker's connection and time out: the first ship's refill failed
+    // with "The extension did not answer" (2026-12-08). Wait for it to
+    // answer on the new build before any refill starts.
+    const first = [...wanted.keys()][0];
+    if (first) {
+      const until = now() + RECONNECT_MS;
+      while (!(await ctx.ready(first).catch(() => false))) {
+        if (now() >= until) throw new Error(`The extension did not answer on the new build within ${RECONNECT_MS / 1000} s of the reload. Is Chrome open with Application Lane?`);
+        await sleep(2000);
+      }
     }
     print("Reloaded on the new build.");
     await phase("refilling");

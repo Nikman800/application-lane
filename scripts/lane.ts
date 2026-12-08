@@ -17,6 +17,8 @@
 // company or title.
 import { readFile, rm } from "node:fs/promises";
 import { shipCommand, swapStaged } from "./lane-ship";
+import { buildKey } from "../src/shared/repairs";
+import type { BuildStamp } from "../src/shared/build";
 import { existsSync, statSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -781,6 +783,13 @@ async function ship() {
       if (result.code) throw new Error(`The build failed:\n${result.output.split("\n").slice(-20).join("\n")}`);
     },
     swap: () => swapStaged(packageRoot),
+    ready: async (applicationId) => {
+      const reply = await context.send("about", applicationId);
+      if (!reply.ok) return false;
+      const loaded = (JSON.parse(reply.detail || "{}") as { build?: BuildStamp }).build;
+      const newest = await context.distBuild();
+      return Boolean(loaded && newest && buildKey(loaded) === buildKey(newest));
+    },
     refill: async (applicationId, reason) => {
       const result = await runQuiet("refill", ["--import", "tsx", join(packageRoot, "scripts", "lane.ts"), "refill", applicationId, "--reason", reason, "--reload", "--json"]);
       return { ok: result.code === 0, output: result.output.split("\n").slice(-30).join("\n") };
