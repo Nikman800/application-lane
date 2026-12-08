@@ -120,7 +120,7 @@ const topics: [Topic, RegExp][] = [
   // or have graduated within the past 12 months" (it was left to the AI step).
   // And the bare "Are you a current university student?" (it was left to the
   // AI step, which took 40 s on it).
-  ["enrolled", /^(?!(what|which|where|name|please (include|list|enter|provide))\b).*\b(are you|must be|be|currently|actively)\b( currently| actively| an? current student)? enrolled\b.*\b(degree|program|college|university|school|student)\b|^are you (an? )?(currently |presently )?(an? )?(current )?(college |university |undergraduate |graduate )?student$/],
+  ["enrolled", /^(?!(what|which|where|name|please (include|list|enter|provide))\b).*\b(are you|must be|be|currently|actively)\b( currently| actively| an? current student)? enrolled\b.*\b(degree|program|college|university|school|student)\b|^are you (an? )?(currently |presently )?(an? )?(current )?(college |university |undergraduate |graduate )?student$|^which of the following (best )?describes your (current )?enrollment status$/],
   // ("Are you related or have close personal friendships with any current
   // an employer employees with whom you will be directly working…".)
   ["relatedToEmployee", /\b(are you|do you have)\b.*\b(related|relatives?|family members?|close (personal )?friendships?|personal relationships?)\b.*\b(employees?|employed (at|by|with))\b/],
@@ -453,6 +453,23 @@ export function standingAnswer(field: Field, profile: Profile): Answer | undefin
   // answer it, since the conditions around it vary.
   if (topic === "enrolled") {
     if (/^(text|textarea|email|tel|number|url|date)$/.test(field.kind)) return;
+    // A list of statuses by level ("Currently enrolled in a Master's degree
+    // program", "I am not currently enrolled…", SmartRecruiters) takes the
+    // level of the one program under way.
+    if (/\benrollment status\b/.test(label)) {
+      const now = new Date();
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+      const underWay = (profile.education || []).filter((row) => {
+        const end = /^\d{4}-\d{2}/.test(row.endDate || "") ? row.endDate.slice(0, 7) : "";
+        return row.current === true || (row.current !== false && Boolean(end) && end >= today);
+      });
+      const levels = [...new Set(underWay.map((row) => (degreeLevel(row.title) === "mba" ? "master" : degreeLevel(row.title))))];
+      if (levels.length !== 1 || !levels[0] || !enrolledNow(profile)) return;
+      const pattern: RegExp | undefined = ({ doctorate: /\b(doctora\w*|ph ?d)\b/, master: /\bmaster\w*\b/, bachelor: /\b(bachelor\w*|undergrad\w*)\b/, associate: /\bassociate\w*\b/ } as Record<string, RegExp>)[levels[0]];
+      if (!pattern) return;
+      const option = field.options.filter((option) => !/\bnot\b/i.test(option) && pattern.test(normalize(option)));
+      return option.length === 1 ? { value: option[0] } : undefined;
+    }
     // A question naming one level of degree asks about that level: "Are you
     // currently enrolled in a Doctorate Degree program…?" was answered Yes
     // for a master's student (Microsoft). A program under way at

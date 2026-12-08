@@ -448,3 +448,11 @@ test("the application profile and capture fingerprint use saved overrides withou
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+// SmartRecruiters: an enrollment-status list by degree level was left.
+test("an enrollment-status list takes the level of the degree under way", () => {
+  const student = person({ education: [{ organization: "Penn State", title: "Master of Science", startDate: "2025-08-21", endDate: "2099-12-13" }, { organization: "Virginia Tech", title: "Bachelor of Science", startDate: "2020-09-01", endDate: "2024-06-15" }] });
+  const options = ["Currently enrolled in a Bachelor\u2019s degree program", "Currently enrolled in a Master\u2019s degree program", "Currently enrolled in a PhD / Doctoral degree program", "I am not currently enrolled in a degree program"];
+  const asked = proposals([field("Which of the following best describes your current enrollment status?", { kind: "combobox", options })], student)[0];
+  assert.equal(asked?.value, options[1], "the master's program is the status");
+});
