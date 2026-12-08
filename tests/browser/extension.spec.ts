@@ -19980,6 +19980,31 @@ test("a Workday Websites row the site already filled keeps its link, and that li
     .toEqual(["https://example.dev", "", "https://www.linkedin.com/in/example-41ab/", "https://github.com/example/"]);
 });
 
+// one employer's Workday: each language row is labelled "Language-N-panel"
+// (singular). The rule knew only "Languages-N-panel", so a refill did not see
+// the English row already there and added an empty second row.
+test("a Workday language row labelled in the singular is the saved language's row, and no empty row is added", async () => {
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, languages: ["English: Native"] } });
+  const row = (n: number, language: string) => `<div role="group" aria-labelledby="Language-${n}-panel"><div><h5 id="Language-${n}-panel">Language ${n}</h5><button type="button">Delete</button></div><div data-fkit-id="language-4${n}--null"><div data-automation-id="formField-language" data-fkit-id="language-4${n}--language"><label for="language-4${n}--language"><span>Language<abbr aria-hidden="true">*</abbr></span></label><div><div><div><button aria-haspopup="listbox" type="button" aria-label="Language ${language} Required" name="language" id="language-4${n}--language">${language}</button><input type="text"></div></div></div></div><div data-automation-id="formField-native" data-fkit-id="language-4${n}--native"><label for="language-4${n}--native">I am fluent in this language.</label><input id="language-4${n}--native" type="checkbox" name="native" ${language === "English" ? "checked" : ""}></div></div></div>`;
+  await context.route(`${atsOrigins[0]}/**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><title>My Experience</title><main data-automation-id="applicationPage">
+        <div role="group" aria-labelledby="Languages-section"><h4 id="Languages-section">Languages</h4>${row(1, "English")}<button data-automation-id="add-button" type="button" id="addLanguage">Add Another</button></div>
+      </main><script>
+        const html = ${JSON.stringify(row(2, "Select One"))};
+        document.getElementById("addLanguage").addEventListener("click", (event) => event.target.insertAdjacentHTML("beforebegin", html));
+      </script>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${atsOrigins[0]}/en-US/acme/job/Remote/Engineer_JR1/apply/applyManually`);
+  await enqueue([page]);
+  await expect.poll(async () => (await state()).applications[0]?.status, { timeout: 45_000 }).toMatch(/ready|awaiting-user/);
+  expect(await page.locator('[aria-labelledby="Language-2-panel"]').count(), "the English row already there is the saved language's; no empty row is added").toBe(0);
+  await expect(page.locator("#language-41--language")).toHaveText("English");
+});
+
 // A Workday language list drawn as a bare listbox the button names in
 // aria-controls, with no active-popup wrapper, its options a moment later: the
 // language was left open and unanswered.

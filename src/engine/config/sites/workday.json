@@ -702,14 +702,14 @@
             ]
           ],
           "containerPath": [
-            ".//div[@role='group'][@aria-labelledby='Languages-%NUMBER0%-panel']",
+            ".//div[@role='group'][@aria-labelledby='Languages-%NUMBER0%-panel' or @aria-labelledby='Language-%NUMBER0%-panel']",
             ".//*[@data-automation-id='language-%NUMBER0%']"
           ],
           "addButtonPath": [
             ".//div[@role='group'][@aria-labelledby='Languages-section']//button[@data-automation-id='add-button']"
           ],
           "confirmAddedPath": [
-            ".//div[@role='group'][@aria-labelledby='Languages-%NUMBER0%-panel']",
+            ".//div[@role='group'][@aria-labelledby='Languages-%NUMBER0%-panel' or @aria-labelledby='Language-%NUMBER0%-panel']",
             ".//*[@data-automation-id='language-%NUMBER0%']"
           ]
         }
