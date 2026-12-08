@@ -1200,6 +1200,8 @@ test("a saved answer covers the same standing question in other words, and no ot
   // an employer: working from one of its offices on set days.
   assert.equal(value("We work from our offices on Mondays, Tuesdays, and Thursdays (Anchor Days). If you need an accommodation, we’ll partner with you and explore reasonable options consistent with applicable law. Are you able to commit to working from one of our offices on Anchor Days each week?", { kind: "radio", options: ["Yes", "No"] }), "Yes");
   assert.equal(value("What is your earliest start date?"), "Immediately");
+  // a report: the whole question, not only "Desired start date", asks when one can start.
+  assert.equal(value("What is your desired start date?*"), "Immediately");
   assert.equal(value("Have you previously worked at Acme?", { kind: "select", options: ["Yes", "No"] }), "No");
   // A box that takes only a date gets today's for "Immediately" (a report: Ashby's date picker dropped the word, and the applicant
   // entered the day themselves), in the box's own format.
