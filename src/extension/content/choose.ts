@@ -553,6 +553,10 @@ export async function selectCustom(
                 await requestTrustedType(element, { applicationId: cs.applicationId, operation: cs.operation, documentId }, "", 0, keys.signal, allowed, false, at(before) > target ? -1 : 1, true);
                 await pause(120);
                 await settle(before);
+                // A list that never names its lit option (Eightfold's, with the
+                // same markup) is walked blind: a long list timed out before
+                // its option. Straight to the click.
+                if (!element.hasAttribute("aria-activedescendant")) break;
               }
               cs.trustedWrite = keysTo();
               if (active() === option.id)
