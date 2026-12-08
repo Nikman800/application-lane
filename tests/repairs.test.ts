@@ -286,3 +286,86 @@ test("a fill's failure note for a field the page now shows answered is no defect
   const found = findDefects({ id: "c", applicationId: APP, application: { missing }, frames: [{ observation: { fields } }] });
   assert.deepEqual(found.defects.map((defect) => defect.field), ["Ethnicity"]);
 });
+
+// One SuccessFactors page, refilled twice without changing: both education
+// rows' Status read right but invalid, Location kept the site's "United
+// States", Language read well. One fill's late fallback wrote Status, the
+// next did not, so only the second left "filled in by the site" notes, and
+// the AI step worded its leave notes differently. The repair record showed
+// Status and Language resolved, then open again (2026-12-08).
+const twoRows = (): Evidence["frames"] => [{ observation: { fields: [
+  { label: "Status", kind: "combobox", value: "In Progress", invalid: true, section: "Formal Education", index: 0 },
+  { label: "Status", kind: "combobox", value: "Completed", invalid: true, section: "Formal Education", index: 1 },
+  { label: "Location", kind: "combobox", value: "United States", section: "Employment History", index: 0 },
+  { label: "Location", kind: "combobox", value: "United States", section: "Formal Education", index: 0 },
+  { label: "Language", kind: "combobox", value: "English US", section: "", index: 0 },
+] } }];
+test("the same page refilled twice gets the same verdict, whatever the fill's notes said", () => {
+  const first = findDefects({ id: "refill-1", frames: twoRows(), application: { missing: [
+    "Site validation failed: Status",
+    'Left "If Employee Referral, Provide Name" for you: AI read your saved details and left it: No saved employee referral name.',
+  ] } });
+  const second = findDefects({ id: "refill-2", frames: twoRows(), application: { missing: [
+    "Site validation failed: Status",
+    'Status: "In Progress" was filled in by the site from your resume and not corrected. Check it.',
+    'Status: "Completed" was filled in by the site from your resume and not corrected. Check it.',
+    'Location: "United States" was filled in by the site from your resume and not corrected. Check it.',
+    'Left "If Employee Referral, Provide Name" for you: AI read your saved details and left it: No saved source provides an employee referral name.',
+  ] } });
+  const ids = (found: Found) => found.defects.map((item) => item.id).sort();
+  assert.deepEqual(ids(second), ids(first), "the same page gets the same defects on every refill");
+  // Each Status row is its own defect, and only the invalid rows are.
+  assert.deepEqual(ids(first), [
+    defectId("rejected", "status", "", { section: "Formal Education", index: 0 }),
+    defectId("rejected", "status", "", { section: "Formal Education", index: 1 }),
+  ]);
+  assert.ok(first.defects.some((item) => item.field === "Status (Formal Education, row 2)"));
+  // A value the site filled and nothing shows wrong is the applicant's to check.
+  assert.ok(second.userActions.includes('Check "Location": the site filled "United States" from your resume.'));
+  // The record keeps one "answer it yourself" per question, in its newest words.
+  const record = recordAttempt(recordAttempt(openRepair(undefined, { applicationId: APP, ...first }, 1), { reason: "repair", capture: "refill-1", found: first }, 2),
+    { reason: "repair", capture: "refill-2", found: second }, 3);
+  assert.deepEqual(record.attempts.at(-1)!.resolved, [], "nothing reads resolved on an unchanged page");
+  assert.deepEqual(record.attempts.at(-1)!.added, []);
+  assert.deepEqual(record.userActions.filter((action) => action.includes("Employee Referral")),
+    ['Answer "If Employee Referral, Provide Name": AI read your saved details and left it: No saved source provides an employee referral name.']);
+});
+
+test("a row that reads well no longer hides the same label's broken row", () => {
+  const frames: Evidence["frames"] = [{ observation: { fields: [
+    { label: "Status", kind: "combobox", value: "Completed", section: "Formal Education", index: 0 },
+    { label: "Status", kind: "combobox", value: "", section: "Formal Education", index: 1 },
+  ] } }];
+  const found = findDefects({ id: "c", frames, application: { missing: ["Status: not filled (No exact dropdown option)."] } });
+  assert.deepEqual(found.defects.map((item) => item.field), ["Status (Formal Education, row 2)"], "the empty row is still a defect");
+});
+
+test("a defect recorded before places were in ids stays open while any row shows it, and resolves when none does", () => {
+  const legacy: Defect = { id: defectId("rejected", "status", "x"), kind: "rejected", field: "Status", detail: "x", status: "open" };
+  const repair = openRepair(undefined, { applicationId: APP, defects: [legacy], userActions: [] }, 1);
+  const seen = recordAttempt(repair, { reason: "repair", capture: "a", found: findDefects({ id: "a", frames: twoRows(), application: { missing: [] } }) }, 2);
+  assert.equal(seen.defects.find((item) => item.id === legacy.id)?.status, "open");
+  assert.deepEqual(seen.attempts.at(-1)!.added, [], "its rows are the same defect, not new ones");
+  const fixed: Evidence["frames"] = [{ observation: { fields: [
+    { label: "Status", kind: "combobox", value: "Completed", section: "Formal Education", index: 0 },
+  ] } }];
+  const gone = recordAttempt(seen, { reason: "repair", capture: "b", found: findDefects({ id: "b", frames: fixed, application: { missing: [] } }) }, 3);
+  assert.equal(gone.defects.find((item) => item.id === legacy.id)?.status, "resolved");
+});
+
+test("a note naming no field is the same defect when only its counts change", () => {
+  const one = findDefects({ id: "a", application: { missing: ["AI suggestions were not filled automatically: 3 fields need review."] } });
+  const two = findDefects({ id: "b", application: { missing: ["AI suggestions were not filled automatically: 5 fields need review."] } });
+  assert.deepEqual(one.defects.map((item) => item.id), two.defects.map((item) => item.id));
+});
+
+test("a field the fill could not pick but that reads a value the site accepts is the applicant's to check, not a defect", () => {
+  const frames: Evidence["frames"] = [{ observation: { fields: [
+    { label: "Location", kind: "combobox", value: "United States", section: "Formal Education", index: 0, fillWarning: "No exact dropdown option. Search or select manually." },
+    { label: "Degree", kind: "combobox", value: "", section: "Formal Education", index: 0, fillWarning: "No exact dropdown option. Search or select manually." },
+    { label: "City", kind: "text", value: "Contoso", section: "", index: 0, fillWarning: "The site cleared the value that was filled." },
+  ] } }];
+  const found = findDefects({ id: "c", frames, application: { missing: [] } });
+  assert.deepEqual(found.defects.map((item) => item.field).sort(), ["City", "Degree"], "only the empty list and the cleared value are defects");
+  assert.ok(found.userActions.some((action) => action.startsWith('Check "Location": it reads "United States"')));
+});

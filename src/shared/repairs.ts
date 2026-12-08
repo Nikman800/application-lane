@@ -104,9 +104,37 @@ export const NO_PROGRESS_LIMIT = 3;
 export const SETTLE_MS = 15_000;
 
 const norm = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-export const defectId = (kind: DefectKind, field: string | undefined, detail: string) => `${kind}:${norm(field || detail).slice(0, 120)}`;
+// A field's place on the page: its section and its row there. A label can be
+// on several (each education row's Status; Location in work history and in
+// education), and a defect seen on one row was reported as fixed when
+// another row with the same label read well, then open again on the next
+// refill, while the page never changed (2026-12-08).
+export type Place = { section?: string; index?: number };
+export const defectId = (kind: DefectKind, field: string | undefined, detail: string, place?: Place) =>
+  `${kind}:${norm(field || detail).slice(0, 120)}` +
+  (field && place && (place.section || place.index !== undefined) ? `@${norm(place.section || "").slice(0, 50)}#${place.index ?? ""}` : "");
+// The id a defect had before places were part of it (records saved then).
+export const unplacedId = (id: string) => id.replace(/@[^@]*$/, "");
 
 export type Found = { defects: Defect[]; userActions: string[] };
+
+// What the applicant has to do, kept once per question: the AI step words its
+// reason for leaving a question differently on every fill ("No saved employee
+// referral name", then "No saved source provides an employee referral
+// name"), and each wording was kept as one more thing to do. The newest
+// wording replaces the one before.
+const actionKey = (action: string) => {
+  const match = action.match(/^(Answer|Check) "([^"]+)"/);
+  return match ? `${match[1]}:${norm(match[2])}` : action;
+};
+export function mergeActions(before: string[], after: string[]): string[] {
+  const merged = new Map(before.map((action) => [actionKey(action), action]));
+  for (const action of after) {
+    merged.delete(actionKey(action));
+    merged.set(actionKey(action), action);
+  }
+  return [...merged.values()].slice(-50);
+}
 
 // Opens a repair, or adds what a new report or capture found to one in
 // progress. A released application with a new defect needs fixing again.
@@ -255,6 +283,12 @@ export function mayRetry(repair: Repair, reason: Attempt["reason"] | undefined, 
 // not have is added and opened.
 export function recordAttempt(repair: Repair, outcome: { reason: Attempt["reason"]; build?: string; capture?: string; found: Found; confirmed?: string[]; proven?: string[] }, now: number): Repair {
   const found = new Map(outcome.found.defects.map((defect) => [defect.id, defect]));
+  // A defect recorded before places were part of ids is seen again when the
+  // same problem is found on any row with its label.
+  for (const defect of outcome.found.defects) {
+    const unplaced = unplacedId(defect.id);
+    if (unplaced !== defect.id && !found.has(unplaced)) found.set(unplaced, defect);
+  }
   const confirmed = new Set(outcome.confirmed || []);
   const proven = new Set(outcome.proven || []);
   const resolved: string[] = [];
@@ -272,7 +306,7 @@ export function recordAttempt(repair: Repair, outcome: { reason: Attempt["reason
     }
     return defect;
   });
-  const added = outcome.found.defects.filter((defect) => !repair.defects.some((other) => other.id === defect.id));
+  const added = outcome.found.defects.filter((defect) => !repair.defects.some((other) => other.id === defect.id || other.id === unplacedId(defect.id)));
   const all = [...defects, ...added.map((defect) => ({ ...defect, status: "open" as const }))];
   const attempt: Attempt = {
     at: now,
@@ -294,7 +328,7 @@ export function recordAttempt(repair: Repair, outcome: { reason: Attempt["reason
     attempts,
     refill: undefined,
     verification: reopened.length || added.length ? undefined : repair.verification,
-    userActions: [...new Set([...repair.userActions, ...outcome.found.userActions])].slice(0, 50),
+    userActions: mergeActions(repair.userActions, outcome.found.userActions),
     // A later check that resolves something is progress again: the block
     // named defects that are no longer all open.
     blocker: stuck ? `${NO_PROGRESS_LIMIT} refills changed nothing; still open: ${attempt.remaining.slice(0, 4).join(", ")}` : attempt.progress || fresh ? undefined : repair.blocker,

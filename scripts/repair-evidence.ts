@@ -123,19 +123,42 @@ const ruleKind: Partial<Record<Rule, DefectKind>> = {
 };
 
 const strip = (text: string) => text.replace(/\s+/g, " ").trim();
+// A note that names no field is known by its words without the values and
+// counts it quotes, which change from fill to fill.
+const messageKey = (text: string) => strip(text.replace(/"[^"]*"|'[^']*'|“[^”]*”/g, " ").replace(/\b\d+\b/g, "n"));
 
 export function findDefects(evidence: Evidence): Found {
   const defects = new Map<string, Defect>();
   const userActions = new Set<string>();
-  // A field the page now shows answered and valid (corrected by hand, or by a
-  // later step) is no longer what the last fill's note said about it: its
-  // failure stays out, or a corrected page could never be handed back.
-  const settled = new Set((evidence.frames || []).flatMap((frame) => (frame.observation?.fields || [])
-    .filter((field) => (field.value || "").trim() && !field.invalid && !field.fillWarning).map((field) => labelKey(field.label))));
-  const add = (kind: DefectKind, field: string | undefined, detail: string) => {
-    if (field && (kind === "widget" || kind === "rejected" || kind === "empty-answerable") && settled.has(labelKey(field))) return;
-    const id = defectId(kind, field ? labelKey(field) : undefined, detail);
-    if (!defects.has(id)) defects.set(id, { id, kind, ...(field ? { field: strip(field).slice(0, 300) } : {}), detail: strip(detail).slice(0, 600), status: "open", seenIn: evidence.id });
+  // The page is what is judged; the fill's notes only say where to look.
+  // The notes come from whichever path that fill took (a late fallback that
+  // wrote Status in one refill and not the next), so graded on their own the
+  // same page read fixed on one refill and broken on the next (2026-12-08).
+  // Each field is known by its place (section and row), since a label can be
+  // on several, and a note that names only a label is placed on the fields
+  // that carry it.
+  const placed = (evidence.frames || []).flatMap((frame) => frame.observation?.fields || []);
+  const shown = (field: SavedField) => (field.valueText || field.value || "").trim();
+  // Answered and valid (corrected by hand, or by a later step): what a note
+  // said about it no longer holds, or a corrected page could never be
+  // handed back.
+  const settled = (field: SavedField) => Boolean(shown(field)) && !field.invalid && !field.fillWarning;
+  const sharedLabel = (field: SavedField) => placed.filter((other) => labelKey(other.label) === labelKey(field.label)).length > 1;
+  const put = (kind: DefectKind, label: string | undefined, detail: string, field?: SavedField) => {
+    const place = field ? { section: field.section, index: field.index } : undefined;
+    const id = defectId(kind, label ? labelKey(label) : undefined, label ? detail : messageKey(detail), place);
+    const where = field && sharedLabel(field) ? ` (${[field.section, field.index !== undefined ? `row ${field.index + 1}` : ""].filter(Boolean).join(", ")})` : "";
+    if (!defects.has(id)) defects.set(id, { id, kind, ...(label ? { field: `${strip(label)}${where}`.slice(0, 300) } : {}), detail: strip(detail).slice(0, 600), status: "open", seenIn: evidence.id });
+  };
+  // A note naming a field: placed on the fields with its label (only those
+  // still showing the problem); kept unplaced when the page has none.
+  const add = (kind: DefectKind, label: string | undefined, detail: string, value?: string) => {
+    if (!label) return put(kind, undefined, detail);
+    let fields = placed.filter((field) => labelKey(field.label) === labelKey(label));
+    if (value) fields = fields.filter((field) => shown(field).toLowerCase().includes(value.toLowerCase()));
+    if (!fields.length) return put(kind, label, detail);
+    if (kind === "widget" || kind === "rejected" || kind === "empty-answerable") fields = fields.filter((field) => !settled(field));
+    for (const field of fields) put(kind, label, detail, field);
   };
   const missing = evidence.application?.missing || [];
   for (const { observation } of evidence.frames || [])
@@ -167,12 +190,17 @@ export function findDefects(evidence: Evidence): Found {
       else userActions.add(`Attach "${match[1].slice(0, 120)}" yourself if you want to.`);
     }
     else if (/^AI suggestions were not filled automatically/.test(line)) add("widget", undefined, line);
-    else if ((match = line.match(/^(.+?): "(.+?)" was filled in by the site from your resume and not corrected/))) add("wrong-value", match[1], line);
+    // A value the site filled from the résumé and the fill left: nothing on
+    // the page says it is wrong, and no refill can show it right, so as a
+    // defect it held the form for good ("Location: United States",
+    // 2026-12-08). The applicant checks it; one the site rejects is a defect
+    // through its invalid mark, and the fixer adds one it knows is wrong
+    // with --defect.
+    else if ((match = line.match(/^(.+?): "(.+?)" was filled in by the site from your resume and not corrected/))) userActions.add(`Check "${match[1].slice(0, 120)}": the site filled "${match[2].slice(0, 80)}" from your resume.`);
     else if (/^The job posting could not be read/.test(line)) userActions.add("Add the posting's link or text to the application, then fill again.");
   }
 
-  const fields: CheckField[] = (evidence.frames || []).flatMap((frame) =>
-    (frame.observation?.fields || []).map((field) => ({
+  const fields: CheckField[] = placed.map((field) => ({
       label: field.label,
       kind: field.kind,
       required: Boolean(field.required),
@@ -183,17 +211,30 @@ export function findDefects(evidence: Evidence): Found {
       ...(field.fillWarning ? { warning: field.fillWarning } : {}),
       ...(field.protected ? { protected: true } : {}),
       ...(field.protected && /edit lock/i.test(field.protectedReason || "") ? { lock: field.protectedReason } : {}),
-    })),
-  );
+  }));
   const last = evidence.application?.attempts?.at(-1);
   for (const violation of checkForm(fields, { site: evidence.tab?.ats || "", fillStatus: last?.status, fillNote: last?.note })) {
+    // What the page itself shows: on the very field the check read.
+    const on = (kind: DefectKind) => violation.field !== undefined && placed[violation.field]
+      ? put(kind, violation.label || undefined, violation.detail, placed[violation.field])
+      : add(kind, violation.label || undefined, violation.detail);
     if (violation.rule === "required-left-for-you") userActions.add(`Answer "${violation.label.slice(0, 120)}" yourself (consent, signature or self-identification).`);
     else if (violation.rule === "locked-empty") userActions.add(`"${violation.label.slice(0, 120)}" is kept empty by your earlier edit: fill it, or choose Unlock empty fields.`);
     else if (violation.rule === "required-empty") {
       // Only with the fill's word that it had an answer (above).
       if (failedLabels.has(labelKey(violation.label))) continue;
-    } else if (violation.rule === "fill-warning") add(/cleared/i.test(violation.detail) ? "lost-value" : /replaced/i.test(violation.detail) ? "wrong-value" : "widget", violation.label, violation.detail);
-    else if (ruleKind[violation.rule]) add(ruleKind[violation.rule]!, violation.label || undefined, violation.detail);
+    } else if (violation.rule === "fill-warning") {
+      const kind = /cleared/i.test(violation.detail) ? "lost-value" : /replaced/i.test(violation.detail) ? "wrong-value" : "widget";
+      // The fill could not pick it, yet it reads a value the site accepts
+      // (the site's "United States" in a country list the fill gave a city):
+      // the page is not wrong, and as a defect it held the form through
+      // every refill. The applicant checks it.
+      const field = violation.field !== undefined ? placed[violation.field] : undefined;
+      if (kind === "widget" && field && shown(field) && !field.invalid)
+        userActions.add(`Check "${strip(field.label).slice(0, 120)}": it reads "${shown(field).slice(0, 80)}", which the fill did not choose (${strip(violation.detail).slice(0, 120)}).`);
+      else on(kind);
+    }
+    else if (ruleKind[violation.rule]) on(ruleKind[violation.rule]!);
   }
   return { defects: [...defects.values()], userActions: [...userActions] };
 }
