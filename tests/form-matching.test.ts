@@ -2901,6 +2901,16 @@ test("'legally eligible for employment in this country' is work authorization, a
   assert.equal(proposals([asked], citizen)[0]?.value, "Yes");
 });
 
+// A Workday questionnaire: what an authorization rests on is not whether one
+// has it. The applicant's authorization answered it Yes.
+test("a question whether work authorization is based on a spouse's visa is not answered from the authorization", () => {
+  const authorized = profileSchema.parse({ ...profile, workAuthorization: [{ country: "US", status: "authorized", needsSponsorship: false }], applyingTo: { country: "US" } });
+  const asked = field("Is your current U.S. work authorization based on your status as a spouse of an H-1B, L-1, or E-1/E-2/E-3 visa holder? For example, do you hold H-4, L-2, or E-1/E-2/E-3 spousal status?", { id: "spouse", kind: "combobox", options: ["Yes", "No"] });
+  assert.equal(proposals([asked], authorized).find((proposal) => proposal.fieldId === "spouse")?.value, undefined, "a spousal-status question gets no authorization answer");
+  const plain = field("Are you legally authorized to work in the United States?", { id: "plain", kind: "combobox", options: [] });
+  assert.equal(proposals([plain], authorized)[0]?.value, "Yes");
+});
+
 // Woodgrove's Workday export-control question.
 test("a Yes/No question about citizenship of a sanctioned country is No for a citizen elsewhere", () => {
   const elsewhere = profileSchema.parse({ ...profile, country: "United States", citizenships: ["US"] });

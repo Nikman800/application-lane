@@ -516,7 +516,7 @@ export type Observation = {
   // that keeps the form apart from the posting, usually the posting.
   referrer?: string;
 };
-export const CONTENT_VERSION = "2026-12-07-report-prefill-once";
+export const CONTENT_VERSION = "2026-12-07-ai-looked-by-question-spousal-status";
 export type Proposal = {
   fieldId: string;
   value: string;
@@ -866,7 +866,7 @@ export type Application = {
   // The last automatic suggestion step: the fields it was given, on which
   // tab and profile, and whether it ran to the end. Its leftovers are only
   // worth asking about again when something here has changed.
-  aiPass?: { tabId: number; profileRevision?: number; fieldIds: string[]; finished: boolean };
+  aiPass?: { tabId: number; profileRevision?: number; fieldIds: string[]; finished: boolean; settledIds?: string[]; settledKeys?: string[] };
   // The question being written right now, and those worked on before it, in
   // order, for the card. Kept until the applicant starts over.
   progress?: { current?: string; answered: string[] };

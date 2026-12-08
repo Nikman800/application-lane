@@ -7,7 +7,7 @@ import { bg } from "./state";
 import { BACKEND_DOWN, adoptToken, answerFills, answerRequests, api, fieldFallbackFills, hello, persist, runners, withPageTimers } from "./core";
 import { clearFit, enqueue, forApplication, resume, schedule, touch, trackTab } from "./queue";
 import { checkFit, clearAnswerDrafts, draftDocuments, questionFields } from "./documents";
-import { clearFieldFallback, draftFieldFallback, fillFieldFallback, modelFills, unresolvedFields } from "./field-fallback";
+import { clearFieldFallback, draftFieldFallback, fillFieldFallback, lookedKey, modelFills, unresolvedFields } from "./field-fallback";
 import { finishedStages, setStage } from "./submissions";
 import { invalidate } from "./run";
 import { applicationForTab, attachTab, detachTab, tabContext } from "./tabs";
@@ -224,12 +224,18 @@ export async function uiMessage(message: any) {
     const profile: Profile = forApplication(await api("/v1/profile"), app);
     const scanned = await unresolvedFields(app, message.tabId, undefined, profile);
     // With suggestions filled automatically, asking again only helps when
-    // that step was cut short, ran on another page or profile, or new
-    // fields have appeared since. In review mode asking is the way in.
+    // that step ran on another page or profile, or a field is left that it
+    // never finished looking at (new since, or its round cut short by a
+    // pause). In review mode asking is the way in. A pause in a later round
+    // once brought back every question the step had already answered or
+    // left with its reason.
     const pass = app.aiPass;
-    const askAgain = modelFills().mode !== "auto" || !pass || !pass.finished || pass.tabId !== message.tabId ||
+    const looked = pass?.settledIds ?? (pass?.finished ? pass.fieldIds : []);
+    const lookedAt = (problem: (typeof scanned.problems)[number]) =>
+      pass?.settledKeys ? pass.settledKeys.includes(lookedKey(problem)) : looked.includes(problem.fieldId);
+    const askAgain = modelFills().mode !== "auto" || !pass || pass.tabId !== message.tabId ||
       pass.profileRevision !== profile.revision ||
-      scanned.problems.some((problem) => !pass.fieldIds.includes(problem.fieldId));
+      scanned.problems.some((problem) => !lookedAt(problem));
     return { ...scanned, autoFill: modelFills().mode === "auto", askAgain: askAgain && !app.assisting };
   }
   if (message.type === "DRAFT_FIELD_FALLBACK")

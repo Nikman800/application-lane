@@ -91,6 +91,13 @@ export function fallbackProblems(
   }
   return { problems, frames, legalLeft: [...new Set(legalLeft)] };
 }
+// A field as the AI step looked at it, by what it asks rather than by its
+// id: ids are the page script's own and are new after the extension reloads
+// or the page is refreshed, and every question it had already answered or
+// left with its reason was listed again as one it "did not cover".
+export function lookedKey(problem: Pick<FieldFallbackProblem, "label" | "question" | "section">): string {
+  return [problem.question, problem.label, problem.section].map((part) => (part || "").replace(/\s+/g, " ").trim().toLowerCase()).join("|");
+}
 export async function unresolvedFields(
   app: Application,
   tabId: number,
@@ -541,6 +548,11 @@ export async function assist(app: Application, tabId: number) {
   }
   const { mode } = modelFills();
   const tried = new Set<string>();
+  // The fields whose drafts came back: a pause in a later round leaves these
+  // looked at, and only the others worth asking about again.
+  const settled = new Set<string>();
+  const settledKeys = new Set<string>();
+  let asked: FieldFallbackProblem[] = [];
   // In automatic mode every suggestion is filled, identity, eligibility and
   // pay questions included: nothing holds the form back, and what the model
   // filled is listed for the applicant to check.
@@ -572,6 +584,7 @@ export async function assist(app: Application, tabId: number) {
         .slice(0, 100);
       if (!ids.length) break;
       for (const id of ids) tried.add(id);
+      asked = scanned.problems.filter((problem) => ids.includes(problem.fieldId));
       await draftFieldFallback(app, tabId, ids);
       if (mode !== "auto") break;
       const session = app.fieldFallbackSession;
@@ -583,6 +596,8 @@ export async function assist(app: Application, tabId: number) {
         job = await api(`/v1/jobs/${session.jobId}`);
       }
       if (job.status !== "complete" || app.fieldFallbackSession !== session || !idle()) break;
+      for (const id of ids) settled.add(id);
+      for (const problem of asked) settledKeys.add(lookedKey(problem));
       const listed = session.frames.flatMap((frame) => frame.fields.map((field) => ({ ...field, id: `${frame.frameId}|${field.id}` })));
       // A box left clear in a list another box answers is not a question
       // left: JazzHR's clearance list, "No Current Clearance" ticked, listed
@@ -646,7 +661,7 @@ export async function assist(app: Application, tabId: number) {
     const note = `AI suggestions were not filled automatically: ${((error as Error)?.message || String(error)).slice(0, 200)} Review them in the panel.`.slice(0, 350);
     if (!app.missing.includes(note)) app.missing.push(note);
   } finally {
-    app.aiPass = { tabId, profileRevision, fieldIds: [...tried], finished };
+    app.aiPass = { tabId, profileRevision, fieldIds: [...tried], finished, settledIds: [...settled], settledKeys: [...settledKeys] };
     assisting.delete(app.id);
     app.assisting = false;
     await persist();

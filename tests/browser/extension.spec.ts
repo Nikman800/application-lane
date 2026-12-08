@@ -24375,6 +24375,19 @@ test("with AI filling automatically, trying it again is offered only when someth
     await expect(panel.getByRole("button", { name: "Scan remaining fields" })).toBeVisible();
     await expect(review).toHaveCount(0);
     await expect(panel.getByRole("button", { name: /Try AI again|Ask AI for suggestions/ })).toHaveCount(0);
+    // The page's script reads its fields under new ids after the page is
+    // refreshed (as after the extension reloads): what the AI step looked at
+    // is still looked at, and no second list comes back.
+    // The values are put back as they were: an extension reload keeps them.
+    await page.reload();
+    await page.locator("#years").waitFor();
+    await page.locator("#email").fill(profile.email);
+    await page.locator("#school").fill("Michigan State University");
+    await panel.reload();
+    await page.bringToFront();
+    await expect(panel.getByRole("button", { name: "Scan remaining fields" })).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1500);
+    await expect(review, "fields the AI step looked at stay looked at under new ids").toHaveCount(0);
     // A changed profile might answer it.
     const saved = await ui({ type: "API", path: "/v1/profile" });
     await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...saved, location: "Phoenix, Arizona" } });
