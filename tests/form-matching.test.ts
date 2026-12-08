@@ -802,6 +802,17 @@ test("a language skills checklist is ticked for each language the profile lists 
   assert.equal(value("American Sign Language (ASL)"), undefined);
 });
 
+// A Workday Language row numbers its skill lists ("1 - Listening" … "5 -
+// Overall", options "1 - Beginner" … "5 - Fluent"): all five were left (a report).
+test("a Workday language row's numbered skill lists take the saved level", () => {
+  const speaker = profileSchema.parse({ ...profile, languages: ["English: Native"] });
+  for (const name of ["1 - Listening", "2 - Speaking", "3 - Reading", "4 - Writing", "5 - Overall"]) {
+    const list = field(name, { id: name, kind: "combobox", section: "Language", options: [] });
+    const proposal = proposals([list], speaker)[0];
+    assert.ok(proposal?.value === "5 - Fluent" || proposal?.choices?.includes("5 - Fluent"), `${name} takes the native level`);
+  }
+});
+
 test("a technology checklist ticks each option naming a profile skill and leaves the rest", () => {
   const coder = profileSchema.parse({ ...profile, skills: ["Python", "C", "ASP.NET", "html", "SQL"] });
   const question = "What technology stack do you have work/school experience with?";

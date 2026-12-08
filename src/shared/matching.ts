@@ -1416,7 +1416,8 @@ function studyAndPayAnswer({ field, profile, label, saved, asked, educationRow }
     const row = profileLanguages(profile.languages)[field.index || 0];
     if (row && /\bfluent\b/.test(label) && field.kind === "checkbox") return { value: isFluent(row) ? "Yes" : "No" };
     if (row && /^language( name)?$/.test(label)) return { value: row.language };
-    if (row?.level && /^(all|comprehension|overall|reading|speaking|writing|listening|read|speak|write|listen|level|proficiency( optional)?)$/.test(label)) {
+    // Workday numbers them: "1 - Listening" … "5 - Overall" (a report).
+    if (row?.level && /^(\d+ )?(all|comprehension|overall|reading|speaking|writing|listening|read|speak|write|listen|level|proficiency( optional)?)$/.test(label)) {
       const choices = levelChoices(row.level);
       return { value: choices[0], choices };
     }
