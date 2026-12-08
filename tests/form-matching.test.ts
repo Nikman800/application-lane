@@ -2975,6 +2975,10 @@ test("an Apt/Flat# box is emptied only beside a street the site kept that is not
   assert.deepEqual(proposals([street("100 E. Main St"), apt()], home).filter((p) => p.fieldId === "a2"), []);
   assert.deepEqual(proposals([apt()], home), []);
   assert.deepEqual(proposals([street("22 Mustang Dr"), apt({ siteValue: false })], home).filter((p) => p.fieldId === "a2"), []);
+  // Oracle's joined labels (a report): "Address2" kept "Apt 22" from the
+  // site's old address under the profile's street.
+  const joined = proposals([field("Address1", { id: "j1", value: "22 Mustang Dr", siteValue: true }), field("Address2", { id: "j2", required: false, value: "Apt 22", siteValue: true })], home);
+  assert.equal(joined.find((p) => p.fieldId === "j2")?.value, "", "a kept Address2 is emptied under the profile's street");
 });
 
 // Wingtip's iCIMS form: "Date Available to

@@ -103,8 +103,9 @@ function dateAnswer(
 
 // "Address line 2", "Home address line two", "Street address 2".
 // (Oracle's "Apt/Flat#" is the same box: "apt flat".)
-const secondAddressLine = /^(street |mailing |home )?address( line)? (2|two)$|^(apt|apartment|flat|suite|unit)( (apt|apartment|flat|suite|unit|number|no))*$/;
-const firstAddressLine = /^(street |mailing |home )?address( line)?( 1| one)?$/;
+// Oracle writes them joined: "Address1", "Address2".
+const secondAddressLine = /^(street |mailing |home )?address( line)? ?(2|two)$|^(apt|apartment|flat|suite|unit)( (apt|apartment|flat|suite|unit|number|no))*$/;
+const firstAddressLine = /^(street |mailing |home )?address( line)?( ?1| one)?$/;
 // "Country", or asked as a question: Amazon's "What country/region are you
 // currently located?".
 // Avature's address block names it "Jurisdiction/Country".
