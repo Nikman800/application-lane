@@ -2,7 +2,7 @@
 // Split out of background.ts as it was; see background.ts for how it starts.
 import { noteDashboardsNow } from "./dashboard-tabs";
 import { type QueueSummaryItem, BACKEND, type Application, CONTENT_VERSION } from "../../shared/model";
-import { reportOpen } from "../../shared/reload-gate";
+import { nextHold, reportOpen } from "../../shared/reload-gate";
 import { extensionBuild } from "../../shared/build";
 import { redactURL } from "../workspace";
 import { canonicalURL, sameOpening } from "../../shared/matching";
@@ -14,7 +14,7 @@ import { captureFill, recordings, saveRecording } from "./evidence";
 import { attachTab, inspectTab } from "./tabs";
 import { uiMessage } from "./ui";
 import { checkSteps, pressStepFor } from "./steps";
-import { enqueue } from "./queue";
+import { enqueue, pump } from "./queue";
 import { applicationForm, differentApplicationStep, knownNonApplication, postingMismatch } from "../application-form";
 import { buildKey } from "../../shared/repairs";
 
@@ -182,6 +182,23 @@ export async function liveCommand(message: { action?: string; applicationId?: st
   if (message.action === "pick-up") {
     await pickUpInbox();
     return;
+  }
+  // The fixer's update hold (lane ship, reload-gate.ts): "drain" keeps new
+  // fills waiting in the queue so the running ones finish; "lock", granted
+  // only when nothing fills, keeps them waiting through the swap of the new
+  // build and this extension's reload; "release" ends it.
+  if (message.action === "update-hold") {
+    const phase = message.data as "drain" | "lock" | "release";
+    if (!["drain", "lock", "release"].includes(phase)) throw new Error("update-hold is drain, lock or release.");
+    const busy = bg.state.applications.filter((candidate) => ["inspecting", "preparing", "filling"].includes(candidate.status) || candidate.assisting);
+    const next = nextHold(bg.updateHold, phase, Date.now(), { busy: busy.map((candidate) => candidate.company || candidate.title), reportBeat: bg.reportBeat });
+    if (next.refused) throw new Error(next.refused);
+    bg.updateHold = next.hold;
+    // Queued fills start again when the hold ends, released or run out.
+    const ends = Math.max(next.hold?.drainUntil ?? 0, next.hold?.lockedUntil ?? 0);
+    if (phase === "release") void pump();
+    else setTimeout(() => void pump(), Math.max(0, ends - Date.now()) + 100);
+    return phase === "drain" ? `Draining: ${busy.length} being filled.` : phase === "lock" ? "Locked: no fill starts until the reload." : "Released.";
   }
   // The fixer's reload (lane reload): a new build without a trip
   // to chrome://extensions. Never under a fill, which it would cut off.

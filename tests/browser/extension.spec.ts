@@ -11123,6 +11123,38 @@ test("a repair refill refuses the Oracle job page and a different application fo
   }
 });
 
+test("lane ship's update hold keeps a requested fill waiting in the queue until it is released", async () => {
+  const form = `${oracleOrigin}/hcmUI/CandidateExperience/en/sites/CX/job/501/apply/section/1`;
+  await context.route(`${oracleOrigin}/**`, (route) => route.fulfill({ contentType: "text/html",
+    body: `<!doctype html><title>Applicant</title><form><label>First name<input name="firstName"></label>
+      <label>Last name<input name="lastName"></label><button>Submit application</button></form>` }));
+  const page = await context.newPage();
+  await page.goto(form);
+  const tabId = await panel.evaluate(async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)!.id!, page.url());
+  await ui({ type: "TRACK_TAB", tabId });
+  const { liveLine } = await import("../../scripts/lane-live");
+  const port = (backend.address() as { port: number }).port;
+  const line = await liveLine(`ws://127.0.0.1:${port}/v1/live`, async () => token, `http://127.0.0.1:${port}`);
+  try {
+    const id = (await state()).applications[0].id;
+    const drained = await line.send("update-hold", undefined, "drain");
+    expect(drained.ok, drained.error).toBe(true);
+    // The applicant's Fill this step while the hold lasts: accepted, and it waits.
+    await ui({ type: "FILL_STEP", id });
+    await page.waitForTimeout(3000);
+    expect((await state()).applications.find((app) => app.id === id)?.status, "fill held in the queue").toBe("queued");
+    await expect(page.locator('[name="firstName"]'), "nothing written while held").toHaveValue("");
+    // Nothing fills, so the lock is granted.
+    const locked = await line.send("update-hold", undefined, "lock");
+    expect(locked.ok, locked.error).toBe(true);
+    const released = await line.send("update-hold", undefined, "release");
+    expect(released.ok, released.error).toBe(true);
+    await expect(page.locator('[name="firstName"]')).toHaveValue(profile.firstName, { timeout: 45000 });
+  } finally {
+    line.close();
+  }
+});
+
 test("Fill on a tab that went on to another Oracle posting's form fills that posting as its own application", async () => {
   // The applicant opened one posting, went on in the same tab to a similar
   // job's form and chose Fill there. That form is filled as the application

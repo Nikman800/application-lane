@@ -16,6 +16,7 @@ import { recordings, saveRecording, scheduleFillCapture, startEvidence } from ".
 import { applicationForTab, attachTab, draftOnlyTab, guessedAgain, leadingPage, namedByPage, tabContext, updateRelatedTab } from "./tabs";
 import { clearFieldFallback } from "./field-fallback";
 import { broadcast } from "./badges";
+import { holdsFills } from "../../shared/reload-gate";
 
 export function schedule(delay = 100) {
   clearTimeout(bg.kickTimer);
@@ -92,6 +93,9 @@ export async function pump() {
       if (app.status !== "queued" && !activeStatuses.includes(app.status))
         continue;
       if (!app.explicitFill) continue;
+      // The update hold (lane ship, reload-gate.ts): no fill starts while a
+      // new build is on its way in; it waits here and starts when it ends.
+      if (holdsFills(bg.updateHold, Date.now())) break;
       if (runners.size >= bg.state.settings.concurrency) break;
       if (
         app.status === "queued" &&

@@ -1,6 +1,7 @@
 // Part of the extension's service worker (background.ts): the worker's shared mutable state, one object every part reads and writes.
 // Split out of background.ts as it was; see background.ts for how it starts.
 import { type QueueState } from "../../shared/model";
+import type { UpdateHold } from "../../shared/reload-gate";
 
 export const bg = {
   state: {
@@ -36,6 +37,9 @@ export const bg = {
   pickingUp: undefined as Promise<void> | undefined,
   // When the side panel last said its report dialog is open (reload-gate.ts).
   reportBeat: 0,
+  // The fixer's update hold (reload-gate.ts, lane ship): queued fills wait,
+  // then every fill, while a new build is swapped in and loaded.
+  updateHold: undefined as UpdateHold | undefined,
   badgeTimer: undefined as ReturnType<typeof setTimeout> | undefined,
   // Which applications the fixer has (the backend's repair records), asked for
   // at most every ten seconds: the badge warns of one the applicant should leave
