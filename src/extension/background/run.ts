@@ -27,7 +27,7 @@ import { applicationForm, postingMismatch, samePosting } from "../application-fo
 // confirmation it drew) lands within those passes, as it did within the
 // wait for the documents, and the step ends then instead of half a minute
 // later.
-export const settling = new Map<string, { operation: number; form: string; passes: number; at: number }>();
+export const settling = new Map<string, { operation: number; form: string; passes: number; at: number; wait: number }>();
 export async function run(app: Application, operation: number) {
   if (!app.startedAt) app.startedAt = Date.now();
   // Each look at whether its documents are ready runs this again: one still
@@ -663,33 +663,25 @@ export async function run(app: Application, operation: number) {
     return;
   }
   if (!takesDocuments) {
-    const formOf = (list: Frame[]) => JSON.stringify(list.map(({ frameId, observation }) => [frameId, observation.documentId, observation.fields.map((field) => [field.id, field.value, field.protected])]));
-    const form = formOf(frames);
+    const form = JSON.stringify(frames.map(({ frameId, observation }) => [frameId, observation.documentId, observation.fields.map((field) => [field.id, field.value, field.protected])]));
     const before = settling.get(app.id);
-    // Woken sooner by something else: the page is given its 1.5 s first.
-    if (before?.operation === operation && Date.now() - before.at < 1500) {
-      schedule(1500 - (Date.now() - before.at));
+    const passes = before?.operation === operation ? before.passes + 1 : 1;
+    // The second pass, which also answers again what the site took back
+    // while the first went on (a SuccessFactors radio it reset to its stored
+    // "No"), comes 0.6 s after the first: at 1.5 s it was 2.5 s of a Workday
+    // Voluntary Disclosures step answered in 0.1 s. A form that changed since
+    // (a question drawn by an answer) is given 1.5 s before the next look.
+    const wait = passes === 1 ? 600 : 1500;
+    // Woken sooner by something else: the page is given its wait first.
+    if (before?.operation === operation && Date.now() - before.at < before.wait) {
+      schedule(before.wait - (Date.now() - before.at));
       return;
     }
-    const passes = before?.operation === operation ? before.passes + 1 : 1;
-    // First, the page read again after a short quiet moment in this pass: a
-    // form that has not moved ends the step now. A whole second pass 1.5 s on
-    // was 2.5 s of a Workday Voluntary Disclosures step that took 0.1 s to
-    // answer. A form that changed (a question drawn by an answer) still gets
-    // that pass, which answers what appeared.
-    let still = false;
-    if (before?.operation !== operation) {
-      await new Promise((resolve) => setTimeout(resolve, 600));
-      if (!alive(app, operation)) return;
-      const again = await observations(app, operation).catch(() => undefined);
-      if (!alive(app, operation)) return;
-      still = Boolean(again && formOf(again.frames) === form);
-    }
-    if (!still && (before?.operation !== operation || before.form !== form) && passes <= 10) {
-      settling.set(app.id, { operation, form, passes, at: Date.now() });
+    if ((before?.operation !== operation || before.form !== form) && passes <= 10) {
+      settling.set(app.id, { operation, form, passes, at: Date.now(), wait });
       touch(app, "filling", "Checking the page has settled…");
       await persist();
-      schedule(1500);
+      schedule(wait);
       return;
     }
     settling.delete(app.id);

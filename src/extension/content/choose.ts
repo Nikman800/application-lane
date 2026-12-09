@@ -115,6 +115,11 @@ export async function selectCustom(
       "This custom control could navigate or submit; select it manually.",
     );
   let ownsFocus = false;
+  // When this fill last opened the field's list: a key or click
+  // of the applicant's since then makes the field's focus theirs, however
+  // long ago. A later pass, once the documents were ready more than ten
+  // seconds after their key, picked from the list that key had opened.
+  const triedAt = record.listOpenedAt;
   const ashbyLocation = element instanceof HTMLInputElement &&
     element.matches('.ashby-application-form-input-autocomplete[role="combobox"]') &&
     (element.closest('[data-field-path="_systemfield_location"]') ||
@@ -151,7 +156,8 @@ export async function selectCustom(
   const unsafeReason = () => changedReason() ||
     // Only while the applicant is there: a box that kept the focus of an old
     // click is not in use (Meta's Current location).
-    (document.activeElement === element && !ownsFocus && performance.now() - cs.lastApplicantInput < 10_000
+    (document.activeElement === element && !ownsFocus &&
+      (performance.now() - cs.lastApplicantInput < 10_000 || (triedAt !== undefined && cs.lastApplicantInput > triedAt))
       ? "The field has focus outside this selection."
       : undefined);
   const safe = () => !unsafeReason();
@@ -253,6 +259,7 @@ export async function selectCustom(
         // React-style selects open on mousedown; do not type search text,
         // press Enter, or activate another tab.
         openingRequested = true;
+        record.listOpenedAt = performance.now();
         const toggle = ashbyLocation ? undefined : ashbyToggle(element);
         // Ashby's dropdowns list their options only from their arrow.
         if (toggle) fillClick(toggle);
@@ -333,6 +340,7 @@ export async function selectCustom(
       }
       if (element.getAttribute("aria-expanded") !== "true" && document.activeElement !== element) {
         openingRequested = true;
+        record.listOpenedAt = performance.now();
         element.focus({ preventScroll: true });
         // Its own focus, though a page out of view sends no focus event.
         acquireOpenedFocus();
@@ -366,6 +374,7 @@ export async function selectCustom(
     if (ashbyLocation && proposal.value.trim()) {
       assertSafe("Custom selection paused or superseded.");
       openingRequested = true;
+      record.listOpenedAt = performance.now();
       ashbyLocation.focus({ preventScroll: true });
       // Its own focus, though a tab out of view sends no focus event: the
       // applicant's earlier keys then read as theirs here, and Ashby's
@@ -544,6 +553,7 @@ export async function selectCustom(
             try {
               record.writePendingAt = performance.now();
               openingRequested = true;
+              record.listOpenedAt = performance.now();
               (element as HTMLElement).focus({ preventScroll: true });
               acquireOpenedFocus();
               const target = at(option.id);
@@ -607,6 +617,7 @@ export async function selectCustom(
             try {
               record.writePendingAt = performance.now();
               openingRequested = true;
+              record.listOpenedAt = performance.now();
               (element as HTMLElement).focus({ preventScroll: true });
               acquireOpenedFocus();
               // One Down at a time, reading which entry is lit, and Enter

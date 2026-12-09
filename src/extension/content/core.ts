@@ -105,6 +105,10 @@ export type RecordEntry = {
   // re-renders, dependent fields) arriving within writeGrace are attributed to
   // that write instead of to the user; after that the attribution expires.
   writePendingAt?: number;
+  // When this fill last opened the field's list (kept through the applicant's
+  // clicks, unlike writePendingAt): a key or click of theirs after it makes
+  // an open list theirs (see selectCustom).
+  listOpenedAt?: number;
   conflict?: boolean;
   fillWarning?: string;
   // Why this field is protected, so a skipped field can be explained.

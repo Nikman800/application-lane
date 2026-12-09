@@ -6791,6 +6791,74 @@ test("delayed accessible dropdowns preserve selected values and stop immediately
   ).toBe(0);
 });
 
+// A list the applicant opened with a key stays theirs for the whole fill: a
+// later pass (once the documents were ready, more than ten seconds after the
+// key) found it open with focus and picked from it.
+test("a list the applicant opened with a key is not picked from by a later pass, however long after", async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  runtimeGenerate = async (req, p) => {
+    await held;
+    return groundNarrative(
+      { resume: p.facts.map((f) => ({ factId: f.id, text: f.text })), coverLetter: [{ text: "", factIds: ["fact-1"] }], answers: [] },
+      p,
+      req,
+    );
+  };
+  const page = await context.newPage();
+  await page.goto(`${origin}/dropdown-late-attention`);
+  await page.evaluate(() => {
+    const native = document.querySelector('[name="country"]')!;
+    const shell = document.createElement("div");
+    shell.className = "select__container";
+    shell.innerHTML = '<label id="country-label">Country</label><input role="combobox" aria-labelledby="country-label" aria-expanded="false"><input required tabindex="-1" aria-hidden="true">';
+    native.closest("label")!.replaceWith(shell);
+    const input = shell.querySelector<HTMLElement>('[role="combobox"]')!;
+    (window as any).choiceClicks = 0;
+    input.addEventListener("mousedown", () => {
+      input.setAttribute("aria-expanded", "true");
+      input.setAttribute("aria-controls", "countries");
+      document.body.dataset.opened = "true";
+      // The options come only with the applicant's key, which also focuses the box.
+      document.addEventListener("keydown", (event) => {
+        if (!event.isTrusted) return;
+        input.focus();
+        const list = document.createElement("div");
+        list.id = "countries";
+        list.role = "listbox";
+        list.innerHTML = '<div role="option">United States</div>';
+        list.querySelector<HTMLElement>('[role="option"]')!.addEventListener("click", () => {
+          (window as any).choiceClicks++;
+          const value = document.createElement("div");
+          value.className = "select__single-value";
+          value.textContent = "United States";
+          shell.append(value);
+          input.setAttribute("aria-expanded", "false");
+          list.remove();
+        });
+        shell.append(list);
+      }, { once: true });
+    });
+  });
+  await panel.bringToFront();
+  await background(page);
+  await enqueue([page]);
+  await expect(page.locator("body")).toHaveAttribute("data-opened", "true", { timeout: 15000 });
+  await page.bringToFront();
+  await page.evaluate(() => {
+    document.body.tabIndex = -1;
+    document.body.focus();
+  });
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#countries")).toHaveCount(1);
+  // The documents are ready only after the key's ten seconds have passed.
+  await page.waitForTimeout(10_500);
+  release();
+  await expect.poll(async () => (await state()).applications[0].status, { timeout: 60000 }).toMatch(/awaiting-user|ready/);
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => (window as any).choiceClicks), "the applicant's list is not picked from").toBe(0);
+});
+
 for (const fieldPath of ["_systemfield_location", "0d93dbbe-396f-43c0-a6f3-9d16960f9ba7"]) {
 test(`Ashby location searches select only an exact owned option and never retain an unselected query (${fieldPath})`, async () => {
   const pages: Page[] = [];
@@ -19614,7 +19682,8 @@ document.addEventListener("change", () => { window.lastWrite = Date.now(); }, tr
   expect(ended, "the step ended").toBeGreaterThan(0);
   await expect(page.locator("[name=email]")).toHaveValue(profile.email);
   const lastWrite = await page.evaluate(() => (window as unknown as { lastWrite: number }).lastWrite);
-  expect(ended - lastWrite, "the step ends soon after its last answer").toBeLessThan(1300);
+  // 0.6 s to the second pass, its re-read and the 0.35 s settle; at 1.5 s it was 2.2 s at the least.
+  expect(ended - lastWrite, "the step ends soon after its last answer").toBeLessThan(1900);
 
   // A question the page draws a moment after an answer is still answered.
   await context.route(`${origin}/late-step`, (route) =>
