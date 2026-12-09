@@ -8,7 +8,7 @@ import { configPassTimeout } from "../../../shared/timing";
 import { valid } from "../guards";
 import { applicantLock, controlsWithin, elementLockKeys, trackLocalControls, hasEditLock, valueOf, markEngineWrite, lockReason, expectOwnedActivation } from "../controls";
 import { radioGroup, tell, controlledList, menuEntries, entryPoint } from "../../content-dom";
-import { nodeRecords, fieldLabel, documentId, userAttention, attentionSpan, awaitSiteSave, lockedLabels, records } from "../tracking";
+import { nodeRecords, fieldLabel, documentId, userAttention, attentionSpan, awaitSiteSave, lockedLabels, records, watchesQuestionnaire, workdayQuestionnaire } from "../tracking";
 import { writable, type Control } from "../../semantics";
 import { siteInvalid } from "../../../engine/page/invalid";
 import { typeTrusted, reactSelectInput, reactSelect, listedPosition, checkControl } from "../choose";
@@ -306,6 +306,9 @@ const result = await fillDocument(command.profile, {
     expectOwnedActivation(element, method, action?.event);
     markEngineWrite(element, guardElement);
     const savesBefore = cs.savesFinished;
+    // A Workday questionnaire list opened or answered: its redraw follows.
+    const questionnaireList = watchesQuestionnaire && ([element, guardElement].some((node) => node && workdayQuestionnaire(node)) ||
+      (element.matches('[role="option"],[data-automation-id="promptOption"]') && Boolean(element.ownerDocument.querySelector('button[aria-expanded="true"][id*="Questionnaire--"]'))));
     cs.writing = true;
     try {
       // A month picked from its calendar, in this page's own DOM.
@@ -638,6 +641,7 @@ const result = await fillDocument(command.profile, {
     } finally {
       cs.writing = false;
       cs.lastEngineWrite = performance.now();
+      if (questionnaireList) cs.questionnaireAnswerAt = performance.now();
     }
   },
 }, command.fieldId ? records.get(command.fieldId)?.element : undefined).then((result) => {

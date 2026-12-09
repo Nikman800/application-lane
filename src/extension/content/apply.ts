@@ -10,7 +10,7 @@ import { type Proposal, normalize } from "../../shared/model";
 import { cs } from "./state";
 import { Command, calendarBox, legacyReactSelect, listButton, pause } from "./core";
 import { changed, guardedRecord, listedOptions, valid } from "./guards";
-import { awaitSiteSave, documentId, nodeRecords, ownLabel, records } from "./tracking";
+import { awaitSiteSave, documentId, nodeRecords, ownLabel, records, settleQuestionnaire, workdayQuestionnaire } from "./tracking";
 import { checkControl, clickBox, fillPaylocityAddress, fillPlacePicker, fillRipplingLocation, selectCustom, typeTrusted } from "./choose";
 import { valueOf } from "./controls";
 import { inspect } from "./inspect";
@@ -305,6 +305,7 @@ export async function apply(command: Command) {
       ) {
         if (element.getAttribute("role") === "combobox" && !calendarBox(element))
           throw new Error("Custom autocomplete requires review.");
+        if (workdayQuestionnaire(element)) await settleQuestionnaire();
         // ADP's vdl-textbox shows the parent's value, not its own, whenever
         // it does not have focus: a value written to a box that was never
         // focused was drawn back empty by the next render (Address Line 1,
@@ -390,6 +391,9 @@ export async function apply(command: Command) {
       });
     } finally {
       cs.writing = false;
+      // A Workday questionnaire list answered: its redraw follows (see settleQuestionnaire).
+      if (workdayQuestionnaire(element) && !(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement))
+        cs.questionnaireAnswerAt = performance.now();
     }
   }
   // Boxes a site's own list redraws: Greenhouse's put "U.S. citizen" back

@@ -6,7 +6,7 @@ import { setEngineWait } from "../engine/config/interpreter";
 import { setMonthPickerWait } from "../engine/page/month-picker";
 import { tell } from "./content-dom";
 import { cs } from "./content/state";
-import { documentId, ownClickEvent, pacesSaves, userAttention } from "./content/tracking";
+import { documentId, ownClickEvent, pacesSaves, userAttention, watchesQuestionnaire } from "./content/tracking";
 import { human } from "./content/guards";
 import { Command, pause } from "./content/core";
 import { executeCommand } from "./content/commands";
@@ -79,6 +79,15 @@ if (!window.__applicationLane) {
       }).observe({ type: "resource" });
     } catch {
       /* Without resource timing, writes are not paced. */
+    }
+  if (watchesQuestionnaire)
+    try {
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries())
+          if (/\/questionnaire\/[^/?]+\/definition\b/.test(entry.name)) cs.questionnaireLoadAt = performance.now();
+      }).observe({ type: "resource" });
+    } catch {
+      /* Without resource timing, a text box waits its second after a list answer. */
     }
   for (const type of [
     "pointerdown",

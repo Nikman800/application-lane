@@ -82,6 +82,12 @@ export const cs = {
   announcedFresh: "",
   autoDocumentMutation: false,
   savesFinished: 0,
+  // A Workday questionnaire fetches its definition again and redraws after a
+  // list answer; a text box written before that redraw shows its text while
+  // the site holds it empty. When the fill last answered such a list, and
+  // when the page last had the definition back.
+  questionnaireAnswerAt: -Infinity,
+  questionnaireLoadAt: -Infinity,
   // When the fill last wrote, started or finished, and where: see the site
   // answering a write below.
   lastEngineWrite: -Infinity,

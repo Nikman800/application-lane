@@ -161,7 +161,9 @@ const shapes: Shape[] = [
     fits: (v) => /^(https?:\/\/)?[^\s/]+\.[^\s]{2,}$/i.test(v),
     wants: "a web address",
   },
-  { asks: /\b(gpa|grade point)\b/i, except: /\bscale|out of|type\b/i, fits: (v) => /^\d(\.\d{1,3})?((\s*\/\s*|\s+out of\s+)\d(\.\d+)?)?$/i.test(v) || /^(not applicable|n\/?a|other\b)/i.test(v), wants: "a grade point average" },
+  { asks: /\b(gpa|grade point)\b/i, except: /\bscale|out of|type\b/i, fits: (v) => /^\d(\.\d{1,3})?((\s*\/\s*|\s+out of\s+)\d(\.\d+)?)?$/i.test(v) || /^(not applicable|n\/?a|other\b)/i.test(v) ||
+    // A bracket from a list whose options are drawn only once opened ("3.5 or higher", "3.0 - 3.49", "Below 2.0").
+    /^((below|under|less than|above|over) )?\d(\.\d{1,3})?(\s*[-–]\s*\d(\.\d{1,3})?| or (higher|above|more|greater|lower|below)|\s*\+)?$/i.test(v), wants: "a grade point average" },
   // Not a whole address that lists the code among its parts ("Please enter
   // your address (Street Address, City, State, Zip Code)", Lever).
   { asks: /\b(zip|postal) ?(code)?\b/i, except: /\b(street|address)\b/i, fits: (v) => /^[a-z0-9][a-z0-9 -]{1,9}$/i.test(v), wants: "a postal code" },

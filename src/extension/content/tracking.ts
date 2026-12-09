@@ -54,5 +54,23 @@ export const awaitSiteSave = async (before: number) => {
   while (cs.savesFinished <= before && performance.now() < deadline)
     await pause(40);
 };
+// A Workday questionnaire's own control ("secondaryQuestionnaire--<id>").
+export const workdayQuestionnaire = (element: Element) => /^(primary|secondary)Questionnaire--/.test(element.id);
+export const watchesQuestionnaire = /(^|\.)(myworkdayjobs|myworkday|workday)\.com$/.test(location.hostname);
+// Before a questionnaire text box is written: a list answered just before it
+// redraws the questionnaire once its definition comes back (some 200-300 ms
+// later), and a value written first is dropped by the site though the box
+// still shows it ("…is required and must have a value" on Save and
+// Continue). Waits for that redraw, or a second without one.
+export const settleQuestionnaire = async () => {
+  if (!watchesQuestionnaire) return;
+  const deadline = performance.now() + 2500;
+  while (performance.now() < deadline) {
+    const now = performance.now();
+    if (now - cs.questionnaireAnswerAt > 1000) return;
+    if (cs.questionnaireLoadAt > cs.questionnaireAnswerAt && now - cs.questionnaireLoadAt > 150) return;
+    await pause(40);
+  }
+};
 export const trackedControlSelector =
   'input,textarea,select,button[aria-haspopup="listbox"],button.fab-SelectToggle[data-menu-id],button[aria-pressed],[role="checkbox"],[role="radio"],[role="combobox"],.trigger-button[role="button"][aria-expanded]';

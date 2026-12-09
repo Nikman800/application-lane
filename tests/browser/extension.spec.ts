@@ -19980,6 +19980,59 @@ test("a Workday Websites row the site already filled keeps its link, and that li
     .toEqual(["https://example.dev", "", "https://www.linkedin.com/in/example-41ab/", "https://github.com/example/"]);
 });
 
+// one employer's Workday questionnaire fetches its definition again and redraws
+// some 200 ms after a list answer; the permanent address written just before
+// that redraw still showed in its box, but the site held it empty and Save and
+// Continue called it required.
+test("a Workday questionnaire text box written after a list answer is kept through the questionnaire's redraw", async () => {
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, address: "100 E. Mill Way, Flagstaff, AZ 86001", workAuthorization: "Yes", sponsorship: "No" } });
+  const address = 'If you answered "Yes" to question 1, please provide your permanent address. If you did not answer "Yes", please enter "N/A".';
+  await context.route(`${atsOrigins[0]}/**`, (route) => route.request().url().includes("/questionnaire/") ? route.fulfill({ contentType: "application/json", body: "{}" }) : route.fulfill({
+    contentType: "text/html",
+    body: `<!doctype html><title>Application Questions</title><main data-automation-id="applicationPage">
+      <div data-automation-id="formField-q1" data-fkit-id="secondaryQuestionnaire--q1"><fieldset><legend><div id="rich-label322"><div data-automation-id="richText"><p><b>Are you legally authorized to work in the United States?<abbr title="required">*</abbr></b></p></div></div></legend><div><div><div><button aria-haspopup="listbox" type="button" aria-label=" Select One Required" name="q1" id="secondaryQuestionnaire--q1">Select One</button><input type="text"><span></span></div></div></div></fieldset></div>
+      <div data-automation-id="formField-q2" data-fkit-id="secondaryQuestionnaire--q2"><fieldset><legend><div id="label-q2"><div data-automation-id="richText"><p><b><span>${address.replace(/"/g, "&quot;")}<abbr title="required">*</abbr></span></b></p></div></div></legend><div><div><textarea id="secondaryQuestionnaire--q2" aria-required="true"></textarea></div></div></fieldset></div>
+    </main><script>
+      // The site's own record of each answer, as its Save and Continue reads it.
+      window.answers = { q1: "", q2: "" };
+      const area = document.getElementById("secondaryQuestionnaire--q2");
+      area.addEventListener("input", () => { window.answers.q2 = area.value; });
+      const button = document.getElementById("secondaryQuestionnaire--q1");
+      button.addEventListener("click", () => {
+        if (document.getElementById("q1-list")) return;
+        button.setAttribute("aria-expanded", "true");
+        button.setAttribute("aria-controls", "q1-list");
+        const list = document.createElement("ul");
+        list.id = "q1-list";
+        list.setAttribute("role", "listbox");
+        for (const name of ["Select One", "Yes", "No"]) {
+          const option = document.createElement("li");
+          option.setAttribute("role", "option");
+          option.innerHTML = "<div>" + name + "</div>";
+          option.addEventListener("click", () => {
+            button.textContent = name; button.setAttribute("aria-expanded", "false"); button.removeAttribute("aria-controls"); list.remove();
+            window.answers.q1 = name;
+            // The questionnaire's definition is fetched again and the form
+            // redrawn from the answers it holds: a text answer the site had
+            // not stored is dropped, though its box keeps the text.
+            const held = { ...window.answers };
+            setTimeout(() => fetch("/wday/calypso/cxs/common/acme/questionnaire/q/definition?type=secondary").then(() => setTimeout(() => { window.answers = { ...held }; }, 20)), 200);
+          });
+          list.append(option);
+        }
+        document.body.append(list);
+      });
+    </script>`,
+  }));
+  const page = await context.newPage();
+  await page.goto(`${atsOrigins[0]}/en-US/acme/job/Remote/Engineer_JR1/apply/applyManually`);
+  await enqueue([page]);
+  await expect(page.locator("#secondaryQuestionnaire--q1")).toHaveText("Yes", { timeout: 60_000 });
+  await expect(page.locator("#secondaryQuestionnaire--q2")).toHaveValue(/^100 E\. Mill Way, Flagstaff, AZ 86001\b/, { timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => (window as unknown as { answers: Record<string, string> }).answers.q2), "the site still holds the address after the questionnaire's redraw").toBe(await page.locator("#secondaryQuestionnaire--q2").inputValue());
+});
+
 // one employer's Workday: each language row is labelled "Language-N-panel"
 // (singular). The rule knew only "Languages-N-panel", so a refill did not see
 // the English row already there and added an empty second row.
