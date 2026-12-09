@@ -663,7 +663,8 @@ export async function run(app: Application, operation: number) {
     return;
   }
   if (!takesDocuments) {
-    const form = JSON.stringify(frames.map(({ frameId, observation }) => [frameId, observation.documentId, observation.fields.map((field) => [field.id, field.value, field.protected])]));
+    const formOf = (list: Frame[]) => JSON.stringify(list.map(({ frameId, observation }) => [frameId, observation.documentId, observation.fields.map((field) => [field.id, field.value, field.protected])]));
+    const form = formOf(frames);
     const before = settling.get(app.id);
     // Woken sooner by something else: the page is given its 1.5 s first.
     if (before?.operation === operation && Date.now() - before.at < 1500) {
@@ -671,7 +672,20 @@ export async function run(app: Application, operation: number) {
       return;
     }
     const passes = before?.operation === operation ? before.passes + 1 : 1;
-    if ((before?.operation !== operation || before.form !== form) && passes <= 10) {
+    // First, the page read again after a short quiet moment in this pass: a
+    // form that has not moved ends the step now. A whole second pass 1.5 s on
+    // was 2.5 s of a Workday Voluntary Disclosures step that took 0.1 s to
+    // answer. A form that changed (a question drawn by an answer) still gets
+    // that pass, which answers what appeared.
+    let still = false;
+    if (before?.operation !== operation) {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      if (!alive(app, operation)) return;
+      const again = await observations(app, operation).catch(() => undefined);
+      if (!alive(app, operation)) return;
+      still = Boolean(again && formOf(again.frames) === form);
+    }
+    if (!still && (before?.operation !== operation || before.form !== form) && passes <= 10) {
       settling.set(app.id, { operation, form, passes, at: Date.now() });
       touch(app, "filling", "Checking the page has settled…");
       await persist();

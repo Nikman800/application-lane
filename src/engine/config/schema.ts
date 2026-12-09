@@ -90,6 +90,11 @@ export type Selector = string | SelectorConfig;
 export type SelectorConfig = {
   actions?: FillAction[];
   addButtonPath?: string | string[];
+  // How long to wait for an Add button that is not on the page (default
+  // 2.5 s: Oracle hides every Add while another entry is open). 0 on a site
+  // whose Add is always drawn with its section, so a step without the
+  // section costs nothing (Workday's Voluntary Disclosures waited 5 s).
+  addButtonWait?: number;
   allowReuse?: boolean;
   array?: boolean;
   confirmAddedPath?: string[];
@@ -139,6 +144,7 @@ export const selectorObjectSchema: z.ZodType<SelectorConfig> = z.lazy(() =>
     .object({
       actions: z.array(actionSchema).optional(),
       addButtonPath: pathSchema.optional(),
+      addButtonWait: z.number().int().min(0).max(15_000).optional(),
       allowReuse: z.boolean().optional(),
       array: z.boolean().optional(),
       confirmAddedPath: z.array(z.string()).optional(),

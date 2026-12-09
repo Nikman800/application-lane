@@ -2132,9 +2132,34 @@ async function runAction(
         return undefined;
       }
     };
+    // A list a button opened whose options word the answer their own way
+    // ("Asian (United States of America)", "I am not a veteran."): the
+    // answer's ranked matching picks among them while the list is open. The
+    // exact wording found nothing, the list was closed, and the profile's own
+    // pick opened it again for the same option: 1.6 s a list (Workday's
+    // Voluntary Disclosures). An exact option still wins: it is looked for
+    // first on every look.
+    const openList = !action.removed && !action.rankedPick && !siteOrdered.has(action) && values.some(Boolean) &&
+      base.matches('button[aria-haspopup="listbox"]');
+    const rankedOpen = (): Element | undefined => {
+      if (!openList) return;
+      const opener = root.querySelector('[aria-expanded="true"][aria-controls]');
+      const list = opener && root.getElementById((opener.getAttribute("aria-controls") || "").split(/\s+/)[0]);
+      const entries = [
+        ...(list ? list.querySelectorAll('[role="option"]') : []),
+        ...root.querySelectorAll('[data-automation-activepopup="true"] [data-automation-id="promptOption"], [data-automation-id="activeListContainer"] [data-automation-id="promptOption"]'),
+      ].filter((element) => element.isConnected && !ownedElsewhere(element, base) && !placeholderOption(element, values, base));
+      if (entries.length < 2) return;
+      try {
+        return pickOption({ value: values[0] || "", choices: values }, entries, (element) => (element.textContent || "").replace(/\s+/g, " ").trim());
+      } catch {
+        return undefined;
+      }
+    };
+    const settledList = action.removed || !base.matches('button[aria-haspopup="listbox"]') ? undefined : openListSettled(root, options);
     const found =
       action.removed || timeout
-        ? await waitFor(
+        ? (await waitFor(
             root,
             actionPaths,
             container,
@@ -2145,8 +2170,8 @@ async function runAction(
             // Only a list a button opens: a search's list stays as it was
             // until its answer comes, and one employer's skills answered after a
             // second, past this wait.
-            action.removed || !base.matches('button[aria-haspopup="listbox"]') ? undefined : openListSettled(root, options),
-          )
+            openList ? () => Boolean(rankedOpen()) || Boolean(settledList?.()) : settledList,
+          )) || rankedOpen()
         : action.rankedPick
           ? chosen()
           : actionPaths.flatMap((path) =>
@@ -3286,7 +3311,7 @@ async function fillRowChoice(
             for (
               const deadline =
                 (options.now?.() ?? Date.now()) +
-                (addCandidates().length ? 15_000 : retried.has(key) ? selector.time ?? 5_000 : 2_500);
+                (addCandidates().length ? 15_000 : retried.has(key) ? selector.time ?? 5_000 : selector.addButtonWait ?? 2_500);
               !add && (options.now?.() ?? Date.now()) < deadline;
             ) {
               await sleep(options.pollMs ?? 100, options.signal);

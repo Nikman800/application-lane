@@ -19590,6 +19590,53 @@ test("a step with nothing for the documents ends without waiting for them, and a
   expect(tailored).toBe(1);
 });
 
+test("a step with nothing for the documents ends soon after its last answer, and a question it draws late is still answered", async () => {
+  runtimeGenerate = async () => new Promise(() => { /* the documents never finish: the step must not wait for them */ });
+  await context.route(`${origin}/quick-step`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><title>Contact</title><form id="step"><label>Email<input name="email" type="email"></label><label>Phone<input name="phone" type="tel"></label></form>
+<script>
+window.lastWrite = 0;
+document.addEventListener("input", () => { window.lastWrite = Date.now(); }, true);
+document.addEventListener("change", () => { window.lastWrite = Date.now(); }, true);
+</script>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${origin}/quick-step`);
+  await enqueue([page]);
+  let ended = 0;
+  for (let i = 0; i < 300 && !ended; i++) {
+    if (/awaiting-user|ready/.test((await state()).applications[0]?.status || "")) ended = Date.now();
+    else await page.waitForTimeout(25);
+  }
+  expect(ended, "the step ended").toBeGreaterThan(0);
+  await expect(page.locator("[name=email]")).toHaveValue(profile.email);
+  const lastWrite = await page.evaluate(() => (window as unknown as { lastWrite: number }).lastWrite);
+  expect(ended - lastWrite, "the step ends soon after its last answer").toBeLessThan(1300);
+
+  // A question the page draws a moment after an answer is still answered.
+  await context.route(`${origin}/late-step`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><title>Contact</title><form id="step"><label>Email<input name="email" type="email"></label></form>
+<script>
+let drawn = false;
+document.addEventListener("change", () => {
+  if (drawn) return;
+  drawn = true;
+  setTimeout(() => document.querySelector("#step").insertAdjacentHTML("beforeend", '<label>Phone<input name="phone" type="tel"></label>'), 300);
+}, true);
+</script>`,
+    }),
+  );
+  const late = await context.newPage();
+  await late.goto(`${origin}/late-step`);
+  await enqueue([late]);
+  await expect(late.locator("[name=phone]")).not.toHaveValue("", { timeout: 15000 });
+});
+
 test("a report is shared on GitHub cleaned of the applicant's details, from a preview", async () => {
   await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, firstName: "Morgan", lastName: "Ellery", email: "morgan.ellery@mailbox.test" } });
   await context.route(`${origin}/share-report`, (route) =>

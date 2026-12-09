@@ -406,6 +406,108 @@ test("runs everyValue actions once per confirmed exact value", async () => {
   assert.equal(result.selected, "TypeScript,Python");
 });
 
+// Workday's Voluntary Disclosures step has no Work Experience or Education
+// section; the fill waited 2.5 s for each one's Add button anyway. Workday
+// draws an Add with its section, so a step without one is passed at once.
+test("a Workday step without experience or education sections is passed without waiting for their Add buttons", async () => {
+  await page.setContent(`
+    <main data-automation-id="applicationPage">
+      <h2>Voluntary Disclosures</h2>
+      <div data-automation-id="formField-gender"><label>What is your gender?</label><button aria-haspopup="listbox" type="button">Select One</button></div>
+    </main>
+  `);
+  await page.addScriptTag({ content: bundle });
+  const result = await (page.evaluate as any)(
+    async ({ globals, workday }: any) => {
+      const config = {
+        ...workday,
+        inputSelectors: workday.inputSelectors.filter(([key]: [string, unknown]) => key === "experience" || key === "education"),
+      };
+      const profile = {
+        revision: 1, confirmed: true, firstName: "Alex", lastName: "Rivera", email: "alex@example.test",
+        phone: "", city: "", state: "", country: "", address: "", postalCode: "", linkedin: "", website: "",
+        facts: [], answers: [],
+        work: [{ organization: "Contoso", title: "Engineer", location: "Blacksburg, VA", details: "Built systems", startDate: "2024-01", endDate: "2025-02" }],
+        education: [{ institution: "Virginia Tech", title: "B.S. Computer Science", startDate: "2020-08", endDate: "2024-05" }],
+      };
+      const started = performance.now();
+      const statuses = await (window as any).ConfigEngine.interpretConfig(
+        document, "https://acme.wd5.myworkdayjobs.com/en-US/acme/job/voluntary", config, globals, profile,
+      );
+      return { statuses, ms: performance.now() - started };
+    },
+    { globals, workday },
+  );
+  assert.ok(result.statuses.every((status: { status: string }) => status.status !== "filled"), JSON.stringify(result.statuses));
+  assert.ok(result.ms < 1000, `a step without the sections is passed at once (took ${Math.round(result.ms)} ms)`);
+});
+
+// Workday's Voluntary Disclosures lists word their options their own way
+// ("Asian (United States of America)", "I am not a veteran."). The rule looked
+// for the exact wording, waited a second for the list to settle, closed it,
+// and the profile's pick opened it again: 1.6 s a list.
+test("a Workday list whose options word the answer their own way is picked while it is open", async () => {
+  const list = (name: string, options: string[]) => `
+    <div data-automation-id="formField-${name}"><label>${name}</label><button aria-haspopup="listbox" type="button" name="${name}" id="personalInfoUS--${name}">Select One</button><input type="text"></div>`;
+  await page.setContent(`
+    <main data-automation-id="applicationPage">
+      ${list("ethnicity", [])}${list("veteranStatus", [])}
+    </main>
+    <script>
+      const lists = {
+        ethnicity: ["Select One", "American Indian or Alaska Native (United States of America)", "Asian (United States of America)", "Black or African American (United States of America)", "White (United States of America)"],
+        veteranStatus: ["Select One", "I identify as one or more of the classifications of protected veteran", "I identify as a veteran, just not a protected veteran.", "I am not a veteran.", "I do not wish to self-identify."],
+      };
+      window.opened = 0;
+      for (const button of document.querySelectorAll('button[aria-haspopup="listbox"]')) {
+        button.addEventListener('click', () => {
+          document.querySelector('[role="listbox"]')?.remove();
+          window.opened++;
+          const ul = document.createElement('ul');
+          ul.id = 'list-' + button.name;
+          ul.setAttribute('role', 'listbox');
+          button.setAttribute('aria-expanded', 'true');
+          button.setAttribute('aria-controls', ul.id);
+          for (const name of lists[button.name]) {
+            const li = document.createElement('li');
+            li.setAttribute('role', 'option');
+            li.textContent = name;
+            li.addEventListener('click', () => { button.textContent = name; button.setAttribute('aria-expanded', 'false'); button.removeAttribute('aria-controls'); ul.remove(); });
+            ul.append(li);
+          }
+          document.body.append(ul);
+        });
+      }
+    </script>
+  `);
+  await page.addScriptTag({ content: bundle });
+  const result = await (page.evaluate as any)(
+    async ({ globals, workday }: any) => {
+      const config = { ...workday, inputSelectors: workday.inputSelectors.filter(([key]: [string, unknown]) => key === "ethnicity" || key === "veteran") };
+      const profile = {
+        revision: 1, confirmed: true, firstName: "Alex", lastName: "Rivera", email: "alex@example.test",
+        phone: "", city: "", state: "", country: "", address: "", postalCode: "", linkedin: "", website: "",
+        facts: [], work: [], education: [],
+        answers: [{ question: "Have you served in the U.S. military?", answer: "No" }],
+        ethnicity: "East Asian", veteranStatus: "No",
+      };
+      const started = performance.now();
+      const statuses = await (window as any).ConfigEngine.interpretConfig(
+        document, "https://acme.wd5.myworkdayjobs.com/en-US/acme/job/voluntary", config, globals, profile,
+      );
+      return {
+        statuses, ms: performance.now() - started, opened: (window as any).opened,
+        ethnicity: document.getElementById("personalInfoUS--ethnicity")!.textContent,
+        veteran: document.getElementById("personalInfoUS--veteranStatus")!.textContent,
+      };
+    },
+    { globals, workday },
+  );
+  assert.equal(result.ethnicity, "Asian (United States of America)", `the open list's own wording is picked: ${JSON.stringify(result.statuses)}`);
+  assert.equal(result.veteran, "I am not a veteran.", JSON.stringify(result.statuses));
+  assert.ok(result.opened === 2 && result.ms < 800, `each list is opened once and picked from at once (opened ${result.opened}, took ${Math.round(result.ms)} ms)`);
+});
+
 // A pass that ran out of time while the site searched a skill left the typed
 // text in the box; the site committed it when focus moved on, and the change
 // read as the applicant's edit and paused the fill.
