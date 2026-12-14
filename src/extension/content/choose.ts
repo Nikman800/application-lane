@@ -192,6 +192,10 @@ export async function selectCustom(
       cs.writing = false;
     }
   }
+  // Only an iCIMS list is emptied (below); any other searchable list would
+  // take the empty answer as a search, so it is left for the applicant.
+  if (proposal.value === "" && !element.matches('a[id$="_icimsDropdown"]'))
+    throw new Error("This list has no blank entry Lane can choose. Clear it manually.");
   // A react-select this page's component API did not give up (Pinpoint's
   // State, Country and start lists) opens its menu from the box's focus
   // event after a press on its control. A tab out of view sends no focus
@@ -203,6 +207,32 @@ export async function selectCustom(
         assertSafe, safe, takeFocus: () => { ownsFocus = true; },
       })))
     return;
+  // An empty answer empties an iCIMS list: its own "— Make a Selection —"
+  // entry is picked (a remote job's Country, which the site's resume parse
+  // set to another job's India).
+  if (element.matches('a[id$="_icimsDropdown"]') && proposal.value === "") {
+    cs.writing = true;
+    try {
+      record.writePendingAt = performance.now();
+      const box = document.getElementById(`${element.id}_ctnr`);
+      if (element.getAttribute("aria-expanded") !== "true")
+        element.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      await pause(300);
+      const blank = box?.querySelector<HTMLElement>('li.result-selectable[dropdown-index="-1"]');
+      if (!blank) throw new Error("No blank entry to empty the list with. Clear it manually.");
+      blank.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      fillClick(blank);
+      await pause(200);
+      if (element.getAttribute("aria-expanded") === "true") pressOutside();
+      if (!valid(command) || record.protected || !element.isConnected) throw new Error("Custom selection was superseded.");
+      record.last = valueOf(element);
+      record.revision++;
+      record.automationWritten = true;
+      return;
+    } finally {
+      cs.writing = false;
+    }
+  }
   // An iCIMS list shows a first page until searched: India was not on it,
   // and a job's Country stayed empty. Its own search box
   // is used, as its site rule does for schools.

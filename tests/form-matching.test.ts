@@ -241,6 +241,10 @@ test("a place the site parsed for a remote job is emptied", () => {
   assert.equal(proposals([parsed("City", 0)], remote)[0]?.value, "Lansing");
   assert.deepEqual(proposals([parsed("City", 1, { siteValue: false })], remote), []);
   assert.deepEqual(proposals([parsed("City", 1, { section: "Education" })], remote), []);
+  // Its Country and State lists too ("India" from the same parse, a searchable
+  // iCIMS list with no options read).
+  for (const label of ["Country", "State"])
+    assert.equal(proposals([parsed(label, 1, { kind: "combobox", value: label === "Country" ? "India" : "Andhra Pradesh" })], remote)[0]?.value, "", label);
 });
 
 // UKG Pro filled its job rows from the uploaded resume, its projects among

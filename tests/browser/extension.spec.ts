@@ -22646,6 +22646,50 @@ test("an iCIMS search list showing only Make a Selection while its server looks 
   expect(await page.evaluate(() => (window as any).picks)).toEqual(["India"]);
 });
 
+// one employer's iCIMS: the site's resume parse gave a remote job Country
+// India and State Andhra Pradesh, another job's place; Lane emptied only
+// text boxes and the lists kept them.
+test("an iCIMS job row's Country and State the site parsed for a remote job are emptied", async () => {
+  test.setTimeout(120000);
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile,
+    work: [{ organization: "Solo Studio", title: "Founder", location: "Remote", details: "Built games.", startDate: "2025-03", endDate: "" }] } });
+  const site = atsOrigins[4];
+  const list = (field: string, name: string, shown: string, items: string[]) => `<div data-collection="rcf3211" data-index="1" class="rcf321111635837 iCIMS_TableRow iCIMS_FieldRow_Inline"><div class=" iCIMS_InfoField iCIMS_InfoField_Candidate iCIMS_CollectionField iCIMS_TableCell"><label id="label_11635837_PersonProfileFields.${field}" for="11635837_PersonProfileFields.${field}"><span class="iCIMS_LabelText" name="labelText">${name}</span></label><span class="Field_Required"><span class="Field_RequiredStar">* </span><span class="sr-only">required.</span></span></div><div class="iCIMS_InfoData iCIMS_InfoData_Candidate iCIMS_CollectionField iCIMS_TableCell"><select id="11635837_PersonProfileFields.${field}" name="11635837_PersonProfileFields.${field}" data-label="${name}" class=" iCIMS_Forms_Global customFieldContainer iCIMS_Forms_IdDropDown iCIMS_Forms_Qnull iCIMS_Forms_RequiredField form-control dropdown-hide" icimsdropdown-enabled="1" icimsdropdown-ajax="1" icimsdropdown-search="1" icimsdropdown-selected="13228" bgtparse="true" i_required="true" role="combobox" aria-expanded="false" style="display:none"><option value="13228" selected>${shown}</option></select><a id="11635837_PersonProfileFields.${field}_icimsDropdown" class="dropdown-select" aria-expanded="false" tabindex="0" aria-labelledby="label_11635837_PersonProfileFields.${field}" aria-required="true" role="combobox" aria-label="${name}"><span id="11635837_PersonProfileFields.${field}_fakeSelected_icimsDropdown" class="dropdown-text">${shown}</span><div class="dropdown-arrow-container"><i class="dropdown-arrow"></i></div></a><div id="11635837_PersonProfileFields.${field}_icimsDropdown_ctnr" class="dropdown-container dropdown-invisible" aria-expanded="false"><input type="text" class="dropdown-search" autocomplete="off" placeholder="— Type to Search —" title="— Type to Search —" aria-label="— Type to Search —" role="combobox" aria-autocomplete="list"><div aria-live="polite"><ul id="11635837_PersonProfileFields.${field}_dropdown-results" class="dropdown-results" role="listbox"><li id="result-selectable_11635837_PersonProfileFields.${field}_-1" class="dropdown-result result-selectable" role="option" dropdown-index="-1" title="— Make a Selection —" aria-label="— Make a Selection —"><span class="dropdown-placeholder">— Make a Selection —</span></li>${items.map((item, index) => `<li id="result-selectable_11635837_PersonProfileFields.${field}_${index}" class="dropdown-result result-selectable" role="option" dropdown-index="${index}" title="${item}" aria-label="${item}">${item}</li>`).join("")}</ul></div></div></div></div>`;
+  const text = (field: string, name: string, value: string) => `<div data-collection="rcf3211" data-index="1" class="rcf321111635837 iCIMS_TableRow iCIMS_FieldRow_Inline"><div class=" iCIMS_InfoField iCIMS_InfoField_Candidate iCIMS_CollectionField iCIMS_TableCell"><label id="label_11635837_PersonProfileFields.${field}" for="11635837_PersonProfileFields.${field}"><span class="iCIMS_LabelText" name="labelText">${name}</span></label></div><div class="iCIMS_InfoData iCIMS_InfoData_Candidate iCIMS_CollectionField iCIMS_TableCell"><input type="text" id="11635837_PersonProfileFields.${field}" name="11635837_PersonProfileFields.${field}" class="iCIMS_Forms_Global customFieldContainer iCIMS_Forms_TextField iCIMS_Forms_Qnull iCIMS_Forms_RequiredField form-control" bgtparse="true" maxlength="128" value="${value}"></div></div>`;
+  await context.route(`${site}/jobs/5/intern/remote**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><meta charset="utf-8"><title>Profile</title><style>.dropdown-invisible, .dropdown-hide { display: none; }</style><body><form onsubmit="return false"><div role="group"><h2 class="iCIMS_SubHeader iCIMS_SubHeader_Candidate">Please enter your last three (3) employers (if applicable).</h2><div class="iCIMS_ProfileFormTable iCIMS_Table"><div tabindex="-1" class="iCIMS_CollectionContainer rcf321111635837-Container"><fieldset class="iCIMS_CollectionGroup iCIMS_OddRow"><legend><span tabindex="-1" class="iCIMS_LabelText" name="labelText" id="rcf3211_11635837_label">Professional Experience (1)</span></legend>
+        ${text("rcf3212", "Employer", "Solo Studio")}${text("rcf3216", "City", "")}${list("rcf3218", "Country", "India", ["United States", "India"])}${list("rcf3217", "State", "Andhra Pradesh", ["Andhra Pradesh", "Karnataka"])}${text("rcf3213", "Title", "Founder")}
+      </fieldset></div></div></div></form><script>
+        window.picks = [];
+        for (const anchor of document.querySelectorAll("a.dropdown-select")) {
+          const ctnr = document.getElementById(anchor.id + "_ctnr");
+          const select = document.getElementById(anchor.id.replace(/_icimsDropdown$/, ""));
+          const show = (open) => { ctnr.classList.toggle("dropdown-invisible", !open); anchor.setAttribute("aria-expanded", String(open)); };
+          anchor.addEventListener("mousedown", () => show(anchor.getAttribute("aria-expanded") !== "true"));
+          ctnr.querySelector("ul").addEventListener("click", (event) => {
+            const picked = event.target.closest("li");
+            if (!picked) return;
+            const blank = picked.getAttribute("dropdown-index") === "-1";
+            window.picks.push(select.dataset.label + ":" + (blank ? "" : picked.textContent));
+            anchor.querySelector(".dropdown-text").innerHTML = blank ? '<span class="dropdown-placeholder">— Make a Selection —</span>' : picked.textContent;
+            select.innerHTML = blank ? '<option value="" selected></option>' : '<option value="1" selected>' + picked.textContent + '</option>';
+            show(false);
+          });
+        }
+      </script></body>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${site}/jobs/5/intern/remote?from=profile`);
+  await enqueue([page]);
+  await expect(page.locator('[id="11635837_PersonProfileFields.rcf3218_icimsDropdown"] .dropdown-text')).toHaveText("— Make a Selection —", { timeout: 90000 });
+  await expect(page.locator('[id="11635837_PersonProfileFields.rcf3217_icimsDropdown"] .dropdown-text')).toHaveText("— Make a Selection —", { timeout: 30000 });
+  expect((await page.evaluate(() => (window as any).picks)).sort()).toEqual(["Country:", "State:"]);
+  await page.close();
+});
+
 test("an iCIMS street search picks the listing of the saved street in its city", async () => {
   test.setTimeout(120000);
   await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, address: "100 E. Mill Way", addressLine2: "", city: "Blacksburg", state: "VA", postalCode: "24060", country: "United States" } });

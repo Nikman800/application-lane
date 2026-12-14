@@ -2516,8 +2516,9 @@ function ownProposals(fields: Field[], profile: Profile): Proposal[] {
       const section = normalize(field.section || "");
       const remotePlace = !/education/.test(section) && /experience|employment|work|job/.test(section) &&
         /^\s*remote\s*$/i.test(profile.work[field.index || 0]?.location || "") &&
-        /^(city|(street )?address( line)?( 1| one)?|state|province|county|(zip|postal)( code)?( zip)?)$/.test(normalize(field.label)) &&
-        field.kind !== "select" && field.kind !== "combobox";
+        // Its Country and State lists too: "India" under a remote job, from
+        // the same parse, is emptied to the list's blank entry.
+        /^(city|(street )?address( line)?( 1| one)?|state|province|county|country|(zip|postal)( code)?( zip)?)$/.test(normalize(field.label));
       // A job still held has no end: a month and year the site's parser gave
       // it ("Present" read as this month, UKG) are emptied.
       const job = /experience|employment|work|job/.test(section) && !/education/.test(section) ? profile.work[field.index || 0] : undefined;
