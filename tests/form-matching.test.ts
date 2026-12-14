@@ -247,6 +247,26 @@ test("a place the site parsed for a remote job is emptied", () => {
     assert.equal(proposals([parsed(label, 1, { kind: "combobox", value: label === "Country" ? "India" : "Andhra Pradesh" })], remote)[0]?.value, "", label);
 });
 
+// TikTok's form asks for "Work Experience" and "Internship Experience" as
+// separate cards: by page number alone, the first internship card took the
+// first saved job, and an internship was written as work.
+test("internship cards take the saved internships and work cards the other jobs", () => {
+  const worked = profileSchema.parse({
+    ...profile,
+    work: [
+      { organization: "Acme", title: "Associate", location: "Blacksburg, VA", startDate: "2026-03", endDate: "", details: "" },
+      { organization: "Solo Studio", title: "Founder", location: "Remote", startDate: "2025-03", endDate: "", details: "" },
+      { organization: "Contoso", title: "Software Engineer Intern", location: "Roanoke, VA", startDate: "2023-07", endDate: "2023-09", details: "" },
+    ],
+  });
+  const card = (section: string, index: number) => field("Company name", { id: `${section}-${index}`, section, index });
+  const fields = [card("Work Experience", 0), card("Work Experience", 1), card("Internship Experience", 0)];
+  const values = Object.fromEntries(proposals(fields, worked).map((proposal) => [proposal.fieldId, proposal.value]));
+  assert.deepEqual(values, { "Work Experience-0": "Acme", "Work Experience-1": "Solo Studio", "Internship Experience-0": "Contoso" });
+  // A second internship card with no saved internship for it is left.
+  assert.deepEqual(proposals([card("Work Experience", 0), card("Internship Experience", 1)], worked).map((proposal) => proposal.fieldId), ["Work Experience-0"]);
+});
+
 // UKG Pro filled its job rows from the uploaded resume, its projects among
 // them ("Tech" at a project's name) ahead of the last job. With only the
 // site's guesses on the page, rows were paired in page order: the third saved

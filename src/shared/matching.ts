@@ -2404,6 +2404,19 @@ function supportLink(field: Field, fields: Field[], profile: Profile): Answer | 
   return { value: fullURL(profile.linkedin) };
 }
 
+const internshipSection = (section: string) => /\b(internships?|co ?ops?)\b/.test(section);
+const internshipRow = (row: Profile["work"][number]) => /\b(intern|internship|co ?op)\b/.test(normalize(row.title || ""));
+
+// The saved jobs of a form that asks for internships apart from other work:
+// which saved rows each section's cards take, in order. Undefined unless the
+// form has both sections.
+function internshipSplit(fields: Field[], profile: Profile) {
+  const sections = new Set(fields.map((field) => normalize(field.section || "")).filter((section) => /work|experience|employment/.test(section) && !/education/.test(section)));
+  if (![...sections].some(internshipSection) || ![...sections].some((section) => !internshipSection(section))) return;
+  const indices = profile.work.map((_, index) => index);
+  return { interns: indices.filter((index) => internshipRow(profile.work[index])), jobs: indices.filter((index) => !internshipRow(profile.work[index])) };
+}
+
 function ownProposals(fields: Field[], profile: Profile): Proposal[] {
   const rowMap = historyRowMap(fields, profile);
   return fields.flatMap((original) => {
@@ -2420,7 +2433,15 @@ function ownProposals(fields: Field[], profile: Profile): Proposal[] {
     if (original.kind === "url" && original.invalid && original.value && !original.protected &&
         /^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/|$)/i.test(original.value.trim()) && !/^[a-z][a-z0-9+.-]*:/i.test(original.value.trim()))
       return [{ fieldId: original.id, value: `https://${original.value.trim()}`, expectedValue: original.value, revision: original.revision, source: "confirmed-profile" as const }];
-    const mapped = rowMap.get(`${collection}:${original.index || 0}`);
+    // A form with an Internship section beside its Work one (TikTok's
+    // "Work Experience" and "Internship Experience" cards) takes the saved
+    // internships there and the other jobs under Work, each in saved order:
+    // by page number alone the first internship card took the first job.
+    const split = collection === "work" ? internshipSplit(fields, profile) : undefined;
+    const mapped = split
+      ? (internshipSection(section) ? split.interns : split.jobs)[original.index || 0] ?? -1
+      : rowMap.get(`${collection}:${original.index || 0}`);
+    if (mapped === -1) return [];
     // A page row paired with no saved row (a resume project the site listed
     // as a job) is answered from none: by its page number it took the saved
     // row of that number, another job's.
