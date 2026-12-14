@@ -12,6 +12,7 @@ import { Command, pause } from "./content/core";
 import { executeCommand } from "./content/commands";
 import { checkSession, checkSubmitted, closeUnaskedLists, notePicklistUse, successFactorsSite } from "./content/watch";
 import { inspect, SITE_CLEARED } from "./content/inspect";
+import { freshFieldKey } from "./content/fresh";
 declare global {
   interface Window {
     __applicationLane?: { inspect: () => Observation; version?: string };
@@ -163,11 +164,8 @@ if (!window.__applicationLane) {
         // empty URL over the profile's, and nothing filled it again.
         // Only a value the site cleared, not any fill warning: a list that
         // never took its value ("no exact option") started a whole extra fill.
-        const empty = observation.fields.filter((f) => !f.value && !f.protected);
-        const cleared = known.size ? empty.filter((f) => f.fillWarning === SITE_CLEARED).map((f) => f.id) : [];
-        const fresh = known.size
-          ? empty.filter((f) => (!known.has(f.id) && f.required) || cleared.includes(f.id)).map((f) => f.id).sort().join("|")
-          : "";
+        // (A site's own verification code boxes are none of these: freshFieldKey.)
+        const { key: fresh, cleared } = freshFieldKey(observation.fields, known, (f) => f.fillWarning === SITE_CLEARED);
         if (fresh && fresh !== cs.announcedFresh) {
           cs.announcedFresh = fresh;
           void announceFresh(fresh, cleared.length > 0);
