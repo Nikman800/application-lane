@@ -26,3 +26,17 @@ test("a required question drawn after the fill is still filled again", () => {
   const fields = [field("first_name", "First Name", { value: "Alex" }), field("q_auth", "Are you authorized to work in the United States?", { required: true })];
   assert.equal(freshFieldKey(fields, known, () => false).key, "q_auth");
 });
+
+// "One-time" alone hid any question naming it (fixer-review #55): only a
+// one-time code or password is the applicant's to type.
+test("an ordinary question naming 'one-time' is filled again; a one-time code is not", () => {
+  const known = new Set(["first_name"]);
+  const base = [field("first_name", "First Name", { value: "Alex" })];
+  const relocation = field("q_reloc", "Would you accept a one-time relocation allowance?", { required: true });
+  assert.equal(freshFieldKey([...base, relocation], known, () => false).key, "q_reloc");
+  // A value the site cleared on such a question is refilled too.
+  const cleared = field("q_bonus", "One-time signing bonus expectations", { required: false });
+  assert.deepEqual(freshFieldKey([...base, { ...cleared }], new Set(["first_name", "q_bonus"]), (f) => f.id === "q_bonus").cleared, ["q_bonus"]);
+  for (const label of ["One-time code", "Enter your one-time passcode", "One time password", "OTP"])
+    assert.equal(freshFieldKey([...base, field("code", label, { required: true })], known, () => false).key, "", label);
+});

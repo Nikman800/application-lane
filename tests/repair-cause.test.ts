@@ -180,3 +180,16 @@ test("lane check --pushed marks an open defect's fix as pushed; --withdraw resol
   await assert.rejects((await harness(["acme", "--withdraw", "row", "again"], store, dir)).commands.check(), /already resolved/);
   await assert.rejects((await harness(["acme", "--withdraw", "1"], store, dir)).commands.check(), /Give the defect and why/);
 });
+
+// A Filled-list defect (nothing on the page) blocked Invenergy's release, and
+// was recorded as "corrected on the page" to get it through (fixer-review #53).
+test("a defect whose fix is pushed no longer holds the form; one still on the page does", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lane-release-"));
+  const panel = { id: "panel", kind: "other" as const, detail: "The Filled list names no basis", status: "open" as const, manual: true };
+  const store: Record<string, Repair> = { [apps[0].id]: { ...repair(apps[0].id), state: "being-fixed", defects: [panel] } };
+  await assert.rejects((await harness(["acme", "Over to you."], store, dir)).commands.release(), /live defects.*--pushed/);
+  await (await harness(["acme", "--pushed", "1", "abc1234"], store, dir)).commands.check();
+  await (await harness(["acme", "Over to you."], store, dir)).commands.release();
+  assert.equal(store[apps[0].id].state, "released");
+  assert.equal(store[apps[0].id].defects[0].status, "open", "it stays open on the record for its live proof");
+});

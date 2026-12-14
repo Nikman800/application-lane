@@ -378,7 +378,7 @@ export function verifyLive(
     const added = after.attempts.at(-1)!.added;
     return {
       ok: false,
-      repair: { ...after, state: repair.state === "released" && open.some((defect) => !defect.cleanedIn) ? "needs-fixing" : repair.state },
+      repair: { ...after, state: repair.state === "released" && open.some(holdsForm) ? "needs-fixing" : repair.state },
       why: `${open.length} still open${added.length ? ` (${added.length} newly found)` : ""}: ${open.slice(0, 4).map((defect) => defect.field || defect.detail).join("; ")}`,
     };
   }
@@ -428,6 +428,17 @@ export function published(repair: Repair, commit: string, now: number): Repair {
 
 // Where the list shows the application: in one of the fixer's two
 // sections, or (released, or no record) wherever its own state puts it.
+// Whether a defect still keeps the form from going back to the applicant: one
+// open on the page. A defect corrected by hand there (cleanedIn), or whose
+// fix is pushed and waits for a live form (pushedIn: a panel display, say,
+// that nothing on the page shows), stays open on the record for its proof
+// but holds no form. Without the second, a Filled-list defect blocked
+// Invenergy's release and was recorded as "corrected on the page" to get it
+// through (fixer-review #53).
+export function holdsForm(defect: Defect): boolean {
+  return defect.status === "open" && !defect.cleanedIn && !defect.pushedIn;
+}
+
 export function section(repair: Repair | undefined): "needs fixing" | "being fixed" | undefined {
   if (!repair) return;
   if (repair.state === "being-fixed") return "being fixed";

@@ -47,6 +47,7 @@ import {
   explain,
   heartbeat,
   buildKey,
+  holdsForm,
   liveReview,
   mayRetry,
   openRepair,
@@ -454,7 +455,7 @@ export function repairCommands(ctx: RepairContext) {
       if (found.defects.some(({ id }) => confirmed.includes(id))) throw new Error("The capture still shows a defect marked for cleanup.");
       const cleaned = recordCleanup(repair, confirmed, capture.id, now());
       const requested = ctx.words.includes("--release");
-      const released = requested && !found.defects.length && cleaned.defects.every((defect) => defect.status === "resolved" || defect.cleanedIn);
+      const released = requested && !found.defects.length && !cleaned.defects.some(holdsForm);
       await save(released ? release(cleaned, now(), "Live corrections verified. Review the form and finish anything it leaves for you.") : cleaned, repair.updatedAt);
       print(ctx.json ? JSON.stringify({ captureId: capture.id, cleaned: confirmed, ...(requested ? { released } : {}) }) : `Live cleanup recorded in capture ${capture.id}. Automation proof remains open.${released ? " Released to the applicant." : requested ? " The page still has open defects." : ""}`);
       if (requested && !released) process.exitCode = 1;
@@ -497,8 +498,8 @@ export function repairCommands(ctx: RepairContext) {
     if (!repair) throw new Error(`${ctx.name(app)} has no repair.`);
     const why = positional(ctx.words).slice(1).join(" ");
     if (!why) throw new Error("Say why it goes back with defects open (what the applicant has to do, or what blocks the repair).");
-    if (repair.defects.some((defect) => defect.status === "open" && !defect.cleanedIn) && !ctx.words.includes("--blocked"))
-      throw new Error("This repair has live defects. Correct them first, or use --blocked for a step only the applicant can take.");
+    if (repair.defects.some(holdsForm) && !ctx.words.includes("--blocked"))
+      throw new Error("This repair has live defects. Correct them first, mark one whose fix is pushed and that the page no longer shows with lane check --pushed <n> <commit>, or use --blocked for a step only the applicant can take.");
     await save(release(repair, now(), why), repair.updatedAt);
     print(`${ctx.name(app)}: back with the applicant; ${repair.defects.filter((defect) => defect.status === "open").length} defect(s) stay open on the record.`);
   }

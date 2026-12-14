@@ -5,8 +5,11 @@ import type { Field } from "../../shared/model";
 // 8-character code", eight boxes labelled "Security code" and
 // security-input-1…7) is the applicant's to type from their email: boxes
 // like these are no new question, and a refill for them started a whole
-// fill on a form the applicant had just submitted.
-const humanCheck = /security code|verification code|one.?time|passcode|captcha|^security-input-\d+$/i;
+// fill on a form the applicant had just submitted. "One-time" only beside a
+// code or password: an ordinary question naming it ("Would you accept a
+// one-time relocation allowance?") is a new question like any other
+// (fixer-review #55).
+const humanCheck = /security code|verification code|one.?time (pass)?code|one.?time password|\botp\b|passcode|captcha|^security-input-\d+$/i;
 export const humanCheckField = (field: Pick<Field, "id" | "label">) => humanCheck.test(field.label) || humanCheck.test(field.id);
 
 // The fields to fill again once the applicant stops: required ones the page
