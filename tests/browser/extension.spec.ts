@@ -21901,6 +21901,49 @@ test("an Eightfold list drawn again partway through the key walk is walked on fr
   expect(await page.evaluate(() => (window as unknown as { keysAfterRedraw: number }).keysAfterRedraw), "the walk's keys reached the list again after the redraw").toBeGreaterThan(0);
 });
 
+// Eightfold parses an uploaded resume only once the applicant acknowledges its
+// Candidate Privacy dialog, minutes after the fill ended, and the parse empties
+// the URL the fill had written. Nothing filled it again.
+test("a URL the site's resume parse emptied after the fill ended is filled again", async () => {
+  test.setTimeout(120000);
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, linkedin: "", github: "github.com/example", website: "" } });
+  await context.route(`${origin}/acme-parse-clears`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><title>Acme application</title><main><h1>Acme</h1><form onsubmit="return false">
+        <div class="grid-module_row__x"><div class="upload-resume-focus-target" id="resume-state">Acme_Resume.pdfScanning…Reading…Extracting…</div></div>
+        <div class="grid-module_row__x"><h2>Additional Documents</h2>
+          <div class="grid-module_col__x field-x"><label for="Additional_Documents_candidate_portfolio_url">URL (LinkedIn, Github, Portfolio):</label>
+          <input id="Additional_Documents_candidate_portfolio_url" class="input-module_input-medium__x" type="text"></div></div>
+        <label for="email">Email</label><input id="email" name="email" type="email">
+      </form>
+      <div role="dialog" id="privacy" class="base-dialog-module_dialog-backdrop__x privacyAgreementDialogWrapper-x"><p>Candidate PrivacyWhen you upload your resume/CV, we provide it to a vendor that reads it.</p>
+        <button id="confirmUploadResume" type="button" class="button-module_button__x">I Acknowledge</button></div></main><script>
+        document.getElementById('confirmUploadResume').addEventListener('click', () => {
+          document.getElementById('privacy').remove();
+          // The parse answers a second later and writes its own (empty) URL.
+          setTimeout(() => {
+            document.getElementById('Additional_Documents_candidate_portfolio_url').value = '';
+            document.getElementById('resume-state').textContent = 'Acme_Resume.pdfReplace';
+          }, 1000);
+        });
+      </script>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${origin}/acme-parse-clears`);
+  await panel.bringToFront();
+  await enqueue([page]);
+  const url = page.locator("#Additional_Documents_candidate_portfolio_url");
+  await expect(url).toHaveValue("https://github.com/example", { timeout: 45_000 });
+  await expect.poll(async () => (await state()).applications[0]?.status, { timeout: 60_000 }).toMatch(/ready|awaiting-user/);
+  // The applicant's own click on the dialog, after the fill.
+  await page.bringToFront();
+  await page.click("#confirmUploadResume");
+  await expect(url).toHaveValue("", { timeout: 5_000 });
+  await expect(url, "the URL the resume parse emptied was filled again").toHaveValue("https://github.com/example", { timeout: 45_000 });
+});
+
 // Microsoft's careers form: its Work Authorization section is not on the
 // page until the applicant picks a location (a list the profile cannot
 // answer: its places are not the applicant's). The fill that left the

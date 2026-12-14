@@ -157,8 +157,12 @@ if (!window.__applicationLane) {
       try {
         const known = new Set(cs.seenFields);
         const observation = inspect();
+        // And a value the fill wrote that the site emptied afterwards: one
+        // careers site's resume parse, run only once the applicant
+        // acknowledged its privacy dialog minutes after the fill, wrote an
+        // empty URL over the profile's, and nothing filled it again.
         const fresh = known.size
-          ? observation.fields.filter((f) => !known.has(f.id) && f.required && !f.value && !f.protected).map((f) => f.id).sort().join("|")
+          ? observation.fields.filter((f) => ((!known.has(f.id) && f.required) || f.fillWarning) && !f.value && !f.protected).map((f) => f.id).sort().join("|")
           : "";
         if (fresh && fresh !== cs.announcedFresh) {
           cs.announcedFresh = fresh;
