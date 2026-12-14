@@ -1532,6 +1532,19 @@ test("a U.S. citizen or permanent resident can provide proof of their right to w
   assert.deepEqual(proposals([question], us(profile, "Yes")), []);
 });
 
+// An iCIMS India State list predates Telangana (made from Andhra
+// Pradesh in 2014): a Hyderabad job's State was left empty. The applicant
+// chose Andhra Pradesh; a list that holds Telangana still gets Telangana.
+test("a job row in Telangana takes Andhra Pradesh from a State list that predates Telangana", () => {
+  const work = [{ organization: "Acme", title: "Intern", location: "Hyderabad, Telangana, India", country: "India", details: "", startDate: "2023-07", endDate: "2023-09" }];
+  const withWork = profileSchema.parse({ ...profile, work });
+  const state = (options: string[]) => field("State", { kind: "select", options, section: "Professional Experience", index: 0 });
+  const old = state(["Andaman and Nicobar Islands", "Andhra Pradesh", "Assam", "Orissa"]);
+  const current = state(["Andhra Pradesh", "Assam", "Telangana"]);
+  assert.equal(proposals([old], withWork)[0]?.value, "Andhra Pradesh");
+  assert.equal(proposals([current], withWork)[0]?.value, "Telangana");
+});
+
 // Workday: "If offered employment, can you show proof that you are legally
 // authorized to work in the U.S.?" was left for a U.S. citizen.
 test("a U.S. citizen can show proof that they are authorized to work in the U.S. if offered employment", () => {

@@ -441,6 +441,13 @@ export function deterministicAnswer(
 type Answer = Pick<Proposal, "value" | "choices" | "decline" | "numeric" | "scale">;
 
 // A question for the phone number's country code, apart from the number.
+// States made from another state since lists were drawn, and the state an
+// older list holds them under.
+const formerRegions: Record<string, string> = {
+  telangana: "Andhra Pradesh",
+  ladakh: "Jammu and Kashmir",
+};
+
 const phoneCodeQuestion = /^(phone |mobile |telephone )?(country|dial(l?ing)?|calling) code$|^(phone|mobile|telephone) (country|prefix)( code)?$|^country( region)?( phone)? code$/;
 
 // The phone's country code and national number; an older profile kept the
@@ -1345,7 +1352,12 @@ function educationAndPlaceAnswer({ field, profile, label, asked, educationRow }:
       return country ? { value: country, choices: countryNames(country) } : undefined;
     if (!region) return;
     const name = found ? found.names[0] : region;
-    return { value: name, choices: found ? [name, found.code] : [name] };
+    // A list older than a state lists the state it was made from: one
+    // iCIMS India list has no Telangana (made from Andhra Pradesh in 2014),
+    // and Hyderabad's job was left without a State. The applicant chose
+    // Andhra Pradesh there; a list holding the state itself is answered with it.
+    const formerly = formerRegions[normalize(name)];
+    return { value: name, choices: found ? [name, found.code, ...(formerly ? [formerly] : [])] : [name] };
   }
   // A country chosen from a list may be listed under another of its names
   // ("United States" for the profile's "United States of America"; Greenhouse's
