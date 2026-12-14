@@ -4,6 +4,7 @@ import {
   choiceSynonyms,
   pickOption,
   readOption,
+  sameAnswer,
   sameStreet,
   qualifiedBinarySentences,
 } from "./answers";
@@ -2732,7 +2733,9 @@ export function answerBasis(field: Pick<Field, "label">, value: string, profile:
   const said = normalize(value);
   const saved = profile.answers.find((entry) => normalize(entry.question) === normalize(field.label)) ||
     (topic ? profile.answers.find((entry) => questionTopic(entry.question) === topic) : undefined);
-  if (saved) return `Saved answer: ${saved.question.slice(0, 120)} → ${saved.answer.slice(0, 60)}`;
+  // Only a saved answer the value agrees with: one saved since, saying
+  // otherwise, is not what an older write came from (fixer-review #52).
+  if (saved && sameAnswer(value, saved.answer)) return `Saved answer: ${saved.question.slice(0, 120)} → ${saved.answer.slice(0, 60)}`;
   if (accommodationNeedQuestion({ ...field, kind: "select" } as Field) && said === "no" && profile.disabilityStatus) return `Profile: Disability status (${profile.disabilityStatus})`;
   // A bare Yes or No names no profile detail: "Yes" matched "18 or older"
   // for an accommodations question (the applicant, 2026-12-14).

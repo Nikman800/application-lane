@@ -227,6 +227,11 @@ for (const wrapper of document.querySelectorAll(
     reconcileAutomation(section!);
   }
 }
+// The controls each site-rule step wrote, read back once the step list ran,
+// so the card's Filled list shows what the site holds, not what the profile
+// said (fixer-review #52: a list that picked another option, or a profile
+// changed since, showed a value the form never got).
+const stepControls = new Map<string, Set<Element>>();
 const result = await fillDocument(command.profile, {
   signal,
   ...rowOptions,
@@ -239,6 +244,7 @@ const result = await fillDocument(command.profile, {
       ? element
       : element.querySelector('input:not([type="hidden"]),textarea,select,button[aria-haspopup="listbox"],[role="combobox"]');
     const label = control ? fieldLabel(control as Control) : "";
+    if (control) stepControls.set(key, new Set([...(stepControls.get(key) || []), control]));
     tell({ type: "FILL_PROGRESS", applicationId: cs.applicationId, operation: cs.operation, documentId, label: label && label !== "Unlabelled field" ? label : key.replace(/_/g, " ") });
     cs.stopRecording?.note({ config: key, label: label.slice(0, 80) });
   },
@@ -664,5 +670,16 @@ const result = await fillDocument(command.profile, {
   };
 });
 restoreSwappedSelect2(document, { ...rowOptions, signal });
-return { ...result, observation: inspect(), rowPicks: [...rowPicks.values()].slice(-100) };
+const observation = inspect();
+const shown = new Map(observation.fields.map((field) => [field.id, field]));
+const statuses = (result.statuses as { key: string; status: string }[]).map((status) => {
+  if (status.status !== "filled") return status;
+  const writes = [...(stepControls.get(status.key) || [])].flatMap((control) => {
+    const record = nodeRecords.get(control as HTMLElement);
+    const field = record && shown.get(record.id);
+    return field && field.value ? [{ label: field.label.slice(0, 300), value: field.value.replace(/\s+/g, " ").trim().slice(0, 120) }] : [];
+  }).slice(0, 20);
+  return writes.length ? { ...status, writes } : status;
+});
+return { ...result, statuses, observation, rowPicks: [...rowPicks.values()].slice(-100) };
 }

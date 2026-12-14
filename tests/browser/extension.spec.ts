@@ -16726,6 +16726,11 @@ inEitherTab("Greenhouse's job-board uploads stay attached when the site swaps th
   expect(await page.evaluate(() => (window as any).removed)).toBe(0);
   const missing = (await state()).applications[0].missing.join(" ");
   expect(missing).not.toMatch(/Verify upload|upload did not finish|cleared the value|did not retain/);
+  // The card's Filled list records what the site rule's step left in the
+  // field, read back from the page, not the profile's value for it
+  // (fixer-review #52).
+  expect((await state()).applications[0].siteRuleWrites || [], "the site rule's write is read back from the page")
+    .toContainEqual(expect.objectContaining({ label: "First Name", value: profile.firstName, source: "site-rule", basis: "Profile: first name" }));
   // A second fill finds the names on the page and leaves the uploads alone.
   const tabId = await panel.evaluate(async (url) => (await chrome.tabs.query({})).find((t) => t.url === url)!.id!, page.url());
   await ui({ type: "FILL_STEP", id: (await state()).applications[0].id, tabId });
@@ -24633,7 +24638,7 @@ test("the card lists the fields the fill filled and how, folded above Needs you"
     socket.close();
   }
   const older = filled.locator("li", { hasText: "Email address" });
-  await expect(older.locator(".fill-source"), "an older value's basis is read from the profile").toHaveText("Filled by Lane · Profile: Email");
+  await expect(older.locator(".fill-source"), "an older value's basis is read from the profile").toHaveText("Filled by Lane · Profile: Email (read from your profile now)");
 });
 
 // A report being written survives a reload of the extension (which reopens

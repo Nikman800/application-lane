@@ -553,3 +553,15 @@ export function leftReasons(items: string[]) {
   }
   return { reasons, used };
 }
+
+// Whether a value read back from the page is the profile's (or a saved
+// answer's): the same words, one holding the other ("United States" in
+// "United States of America"), or the same Yes/No.
+export function sameAnswer(written: string, source: string): boolean {
+  const a = normalize(written);
+  const b = normalize(source);
+  if (!a || !b) return false;
+  if (a === b || ` ${a} `.includes(` ${b} `) || ` ${b} `.includes(` ${a} `)) return true;
+  const yesNo = (text: string) => text.match(/^(yes|no)\b/)?.[1];
+  return Boolean(yesNo(a)) && yesNo(a) === yesNo(b);
+}

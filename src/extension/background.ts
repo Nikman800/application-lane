@@ -5,7 +5,8 @@ import { trustedTypingAvailable, typeTrusted, forgetTrustedInput } from "./trust
 import { companyFor, redactURL } from "./workspace";
 import { canonicalURL } from "../shared/matching";
 import { bg } from "./background/state";
-import { badgeSent, badgesSoon } from "./background/badges";
+import { badgeSent, badgesSoon, repairState } from "./background/badges";
+import { freshRefill } from "./background/fresh-refill";
 import { alive, dirty, initial, persist, readingOptions } from "./background/core";
 import { adoptOpenedTab, applicationForTab, rememberVisit, sameFormPage, settleOpenedTab, tabContext, updateRelatedTab } from "./background/tabs";
 import { carryOnFailed, pump, resume, schedule, trackTab } from "./background/queue";
@@ -323,10 +324,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       const key = `${app.id}|${message.fresh}`;
       // A value the site cleared after the fill ended (a resume parse run once
       // the applicant acknowledged its dialog) empties a Ready application
-      // too: refilled like a waiting one.
-      const waiting = app.status === "awaiting-user" || (app.status === "paused" && app.note?.startsWith("You interacted with this application")) ||
-        (app.status === "ready" && message.cleared === true);
-      if (waiting && !app.explicitFill && app.attempts.some((attempt) => attempt.completedAt) && !refilled.has(key)) {
+      // too: refilled like a waiting one. Never while the fixer has the form.
+      if (!refilled.has(key) && freshRefill(app, message.cleared === true, (await repairState())[app.id])) {
         refilled.add(key);
         await uiMessage({ type: "FILL_STEP", id: app.id }).catch(() => { /* a fill already running or reviewed values pending: the applicant's Fill this step stays */ });
       }

@@ -4,7 +4,7 @@ import { bg } from "./state";
 import { type Application, type Profile, type GenerationJob, type Observation, type Proposal, normalize, type Field, type Artifact, type RowPick } from "../../shared/model";
 import { genericTitle, singlePostingUrl } from "../../shared/titles";
 import { canonicalURL, postingGuess, proposals, historyRowMap, startPartProposals } from "../../shared/matching";
-import { siteRuleWrite } from "./site-rule-write";
+import { siteRuleWrites, type StepWrite } from "./site-rule-write";
 import { configEngineEnabled } from "../../engine/mode";
 import { documentKind, type DocumentKind } from "../semantics";
 import { pickTranscript } from "../../shared/transcripts";
@@ -465,12 +465,11 @@ export async function run(app: Application, operation: number) {
       app.filled += result.statuses.filter(
         (status: { status: string }) => status.status === "filled",
       ).length;
-      // Kept for the card's Filled list, named by the site rule's step, with
-      // the value it wrote and the profile detail it came from: the list
-      // read "first name · Site rule", naming neither (the applicant,
-      // 2026-12-14).
-      const ruled = (result.statuses as { key: string; status: string }[]).filter((status) => status.status === "filled" && status.key !== "navigation")
-        .map((status) => siteRuleWrite(status.key, profile));
+      // Kept for the card's Filled list: each field a site rule's step wrote,
+      // as the page read it back, with the profile detail it came from where
+      // the value agrees (site-rule-write.ts).
+      const ruled = (result.statuses as { key: string; status: string; writes?: StepWrite[] }[]).filter((status) => status.status === "filled" && status.key !== "navigation")
+        .flatMap((status) => siteRuleWrites(status, profile));
       if (ruled.length)
         app.siteRuleWrites = [...(app.siteRuleWrites || []).filter((other) => !ruled.some((entry) => entry.label === other.label)), ...ruled].slice(-100);
       // A search that was typed but never picked looks filled on the page.

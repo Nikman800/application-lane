@@ -20,7 +20,6 @@ import { Appearance } from "./appearance";
 import { isGoal, useStoredValue } from "./prefs";
 import { ConnectCard, OnboardingChecklist } from "./onboarding";
 import { computeProgress, DEFAULT_DAILY_GOAL } from "../shared/progress";
-import { siteRuleWrite } from "./background/site-rule-write";
 import { ATTACHMENT_LIMIT, issueSummary, newIssueLink, replacedSummary, sharedFileName, type SharedReport } from "../shared/share";
 import {
 
@@ -215,12 +214,9 @@ export function FilledList({ app, profile }: { app: Pick<Application, "ownWrites
   const latest = new Map<string, OwnWrite>();
   for (const entry of [...(app.siteRuleWrites || []), ...(app.ownWrites || [])])
     latest.set(`${entry.section || ""}\u0000${entry.index ?? ""}\u0000${entry.label}`, entry);
-  // A site-rule value recorded before its value and profile detail were
-  // (it read only "first name · Site rule"): the same reading of the profile, made now.
-  const entries = [...latest.values()].map((entry) =>
-    entry.source === "site-rule" && !entry.value && !entry.basis && profile
-      ? { ...entry, ...siteRuleWrite(entry.label.replace(/ /g, "_"), profile), label: entry.label }
-      : entry);
+  // A site-rule entry with no value read back (one recorded by an older
+  // build) says so: the profile read now need not be what the form got.
+  const entries = [...latest.values()];
   if (!entries.length) return null;
   const caution = new Map((app.aiFilled || []).filter((entry) => entry.caution).map((entry) => [entry.label, entry.caution!]));
   return (
@@ -236,8 +232,10 @@ export function FilledList({ app, profile }: { app: Pick<Application, "ownWrites
             <small className="fill-source">{fillSources[entry.source || ""] || "Filled by Lane"}{(() => {
               // A value written before the fill recorded its basis: the same
               // reading of the profile, made now.
-              const basis = entry.basis || (profile && entry.value && !/^reviewed-|^site-rule$/.test(entry.source || "") ? answerBasis({ label: entry.label }, entry.value, profile) : undefined);
-              return basis ? ` · ${basis}` : "";
+              // Marked as read now: it is not a record of the write.
+              const inferred = !entry.basis && profile && entry.value && !/^reviewed-|^site-rule$/.test(entry.source || "") ? answerBasis({ label: entry.label }, entry.value, profile) : undefined;
+              const basis = entry.basis || (inferred && `${inferred} (read from your profile now)`);
+              return basis ? ` · ${basis}` : entry.source === "site-rule" && !entry.value ? " · value not recorded" : "";
             })()}{caution.has(entry.label) ? ` · ${caution.get(entry.label)}` : ""}</small>
           </li>
         ))}
