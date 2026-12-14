@@ -3344,6 +3344,16 @@ test("questions about the company applied to and its family are No for an applic
   assert.equal(ask("Which best describes your current status with Acme Motors, LLC or one of its related companies?", statuses, unsaid), undefined);
 });
 
+// A Workday questionnaire asks whether the applicant can perform the essential
+// functions, then whether the company would need to provide accommodations.
+// The saved Yes to the first was given to the second: "Yes", accommodations needed.
+test("the saved essential-functions Yes answers only that question, never whether accommodations are needed", () => {
+  const saved = profileSchema.parse({ ...profile, answers: [{ question: "Can you perform the essential job functions with or without reasonable accommodation?", answer: "Yes" }] });
+  const ask = (label: string) => proposals([field(label, { kind: "combobox", options: [], required: true })], saved)[0]?.value;
+  assert.equal(ask("Are you able to perform all of the essential functions of the job for which you are applying with or without reasonable accommodation?"), "Yes");
+  assert.equal(ask("If hired, are there any accommodations the company would need to provide so that you can perform all the essential functions and duties of the position being applied for?"), undefined, "the accommodations question is not answered from the essential-functions Yes");
+});
+
 // A Greenhouse list named "<Company> Employment History" ("This includes
 // internships and full-time employment"), its options loaded when opened.
 // The AI step left it: no saved answer "establishes employment history".

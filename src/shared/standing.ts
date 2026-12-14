@@ -109,7 +109,11 @@ const topics: [Topic, RegExp][] = [
   //: "Are you able to perform the essential job
   // functions … with or without reasonable accommodation?", "Military
   // Status", "Have you ever interviewed with … before?".
-  ["essentialFunctions", /\bessential (job )?(functions|duties)\b/],
+  // Not the follow-up that asks which accommodations would be needed ("If
+  // hired, are there any accommodations the company would need to provide so
+  // that you can perform all the essential functions…?", Workday): the saved
+  // Yes to performing them was given there as Yes, needing accommodations.
+  ["essentialFunctions", /^(?!.*\b(are there any|what|which|do you need any|will you need any|would you need any) (reasonable )?accommodations?\b)(?!.*\baccommodations? .*\b(would|will) need\b).*\bessential (job )?(functions|duties)\b/],
   ["military", /^(military|armed forces) (status|service)$|\b(are|have) you (ever )?(currently )?(serv(ed|ing)|been) in the (u s |us |united states )?(military|armed forces)\b|\bare you serving or have you ever served in the (u s |us )?(military|armed forces)\b/],
   ["interviewed", /\b(have you|did you)\b.*\b(ever |previously )?interviewed (with|at|for)\b/],
   // ("To qualify for our program, interns must be actively enrolled in a
