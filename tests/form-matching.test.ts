@@ -1532,6 +1532,17 @@ test("a U.S. citizen or permanent resident can provide proof of their right to w
   assert.deepEqual(proposals([question], us(profile, "Yes")), []);
 });
 
+// Workday: "If offered employment, can you show proof that you are legally
+// authorized to work in the U.S.?" was left for a U.S. citizen.
+test("a U.S. citizen can show proof that they are authorized to work in the U.S. if offered employment", () => {
+  const question = field("If offered employment, can you show proof that you are legally authorized to work in the U.S.?", { kind: "combobox", options: ["Yes", "No"] });
+  const status = (value: string) =>
+    profileSchema.parse({ ...profile, citizenships: [], workAuthorization: [{ country: "US", status: value, needsSponsorship: value === "visa" }] });
+  assert.equal(proposals([question], status("citizen"))[0]?.value, "Yes");
+  assert.equal(proposals([question], status("permanent-resident"))[0]?.value, "Yes");
+  assert.deepEqual(proposals([question], status("visa")), []);
+});
+
 test("a US work authorization status list gets the applicant's saved status", () => {
   // An applytojob form's list.
   const options = ["Permanent Resident (Green Card)", "US Citizen", "Non-Immigrant Temporary or Student Worker (EAD)", "Not Currently Authorized to Work in the US", "Asylee and/or Refugee"];

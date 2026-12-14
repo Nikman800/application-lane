@@ -833,8 +833,10 @@ export function profileAnswer(
   if (
     // ("If you are hired, can you submit verification of your right to work
     // in the U.S.?", iCIMS iForms.)
-    /^(if (you are )?hired )?(will|would|can|could) you (be able to )?(provide|furnish|submit|present|produce) (proof|documentation|evidence|documents|verification)\b/.test(proofAsked) &&
-    /\b(right|authori[sz]ation|eligibility|eligible) to work\b|\bemployment eligibility\b/.test(proofAsked) &&
+    // ("If offered employment, can you show proof that you are legally
+    // authorized to work in the U.S.?", Workday.)
+    /^(if (you are )?(hired|offered (employment|a position|the position|a job|the job)) )?(will|would|can|could) you (be able to )?(provide|furnish|submit|present|produce|show) (proof|documentation|evidence|documents|verification)\b/.test(proofAsked) &&
+    /\b(right|authori[sz]ation|authori[sz]ed|eligibility|eligible) to work\b|\bemployment eligibility\b/.test(proofAsked) &&
     !/\b(temporary|visa|permit type|sponsor\w*)\b/.test(proofAsked)
   ) {
     const entry = authorizationEntry(profile, askedPart(field.label));
