@@ -240,6 +240,10 @@ export function deterministicAnswer(
       return row.fieldOfStudy;
     if (/^(start|from)( date)?( month| day| year)?$/.test(label))
       return dateAnswer(row.startDate, label, field, profile);
+    // A job still held, in a month range whose picker offers Present
+    // (TikTok's, the only one that says it takes "YYYY-MM"): Present.
+    if (/^end date$/.test(label) && !/education/.test(section) && field.format === "YYYY-MM" && row.organization && !row.endDate)
+      return "Present";
     if (/^(end|to)( date)?( month| day| year)?$/.test(label))
       return dateAnswer(row.endDate, label, field, profile);
     // iCIMS iForms: "Date of Graduation" in Month, Day and Year parts.

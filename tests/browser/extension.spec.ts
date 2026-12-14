@@ -8281,6 +8281,122 @@ test("ByteDance's Mobile code and number, date ranges and experience cards are t
   await expect(page.locator(".throne-biz-date-range-picker-input input").nth(4)).toHaveValue("2021-10");
 });
 
+// ByteDance's careers form lists work, internships and schools as cards,
+// each list with its own Add button, and draws no card until it is pressed:
+// the fill added none, so its jobs and second school were left out, and its
+// one internship card took the first job.
+test("ByteDance's card lists get a card for each saved job, internship and school, each in its own list", async () => {
+  test.setTimeout(150000);
+  const work = [
+    { organization: "Acme", title: "Associate", location: "Tucson, AZ", details: "Built XR tools.", startDate: "2026-03", endDate: "" },
+    { organization: "Solo Studio", title: "Founder", location: "Remote", details: "Built a game.", startDate: "2025-03", endDate: "" },
+    { organization: "Contoso", title: "Software Engineer Intern", location: "Roanoke, VA", details: "Built APIs.", startDate: "2023-07", endDate: "2023-09" },
+  ];
+  const education = [
+    { organization: "Virginia Tech", title: "Master of Science", fieldOfStudy: "Data Science", startDate: "2025-08", endDate: "2027-05", location: "Blacksburg, VA", details: "" },
+    { organization: "Penn State", title: "Bachelor of Science", fieldOfStudy: "Computer Science", startDate: "2020-09", endDate: "2024-06", location: "University Park, PA", details: "" },
+  ];
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, phone: "6025550101", phoneCountryCode: "+1", country: "United States", work, education } });
+  const item = (name: string, label: string, control: string) =>
+    `<div data-form-field-id="${name}" data-form-field-name="${name}" data-form-field-i18n-name="${label}" id="formily-item-${name}" class="ud-formily-item ud-formily-item-layout-vertical ud-formily-item-size-large ud-formily-item-feedback-layout-loose ud-formily-item-label-align-left ud-formily-item-control-align-left"><div class="ud-formily-item-label"><div class="ud-formily-item-label-content"><span><label>${label}</label></span></div><span class="ud-formily-item-colon"></span></div><div class="ud-formily-item-control"><div class="ud-formily-item-control-content"><div class="ud-formily-item-control-content-component">${control}</div></div></div></div>`;
+  const text = (name: string, label: string, value: string) =>
+    `<div class="ud__input ud__input--size-lg"><label class="ud__input-input-wrap"><div class="ud__input-input__placeholder__wrapper"><input class="ud__native-input" options="" data-form-field-id="${name}" data-form-field-name="${name}" data-form-field-i18n-name="${label}" bordered="normal" value="${value}"></div></label></div>`;
+  const box = `<div class="ud__input ud__input--size-lg"><label class="ud__input-input-wrap"><div class="ud__input-input__placeholder__wrapper"><input class="ud__native-input"></div></label></div>`;
+  const range = `<div class="throne-biz-date-range-picker-wrapper"><div class="throne-biz-date-range-picker-input">${box}</div><div class="throne-biz-date-range-picker-rangeInput-seperator"><div class="throne-biz-date-range-picker-seperator"></div></div><div class="throne-biz-date-range-picker-input">${box}</div></div>`;
+  const jobCard = (company = "", title = "") => `<div class="register-form-group-wrapper">${item("company", "Company name", text("company", "Company name", company))}${item("title", "Title", text("title", "Title", title))}${item("start_end_time", "Start &amp; end date", range)}</div>`;
+  const schoolCard = (school = "", major = "") => `<div class="register-form-group-wrapper">${item("school", "School name", text("school", "School name", school))}${item("field_of_study", "Field of study", text("field_of_study", "Field of study", major))}${item("start_end_time", "Start &amp; end date", range)}</div>`;
+  const add = '<button type="button" class="ud__button ud__button--text ud__button--text-primary ud__button--size-lg"><span class="ud__button__icon-inline ud__button__icon-inline-start"><span class="universe-icon"></span></span>Add</button>';
+  const floatAdd = '<button type="button" class="ud__button ud__button--text ud__button--text-primary ud__button--size-lg apply-form-array-card-add-float-right__3lJL6"><span class="ud__button__icon-inline ud__button__icon-inline-start"><span class="universe-icon"></span></span>Add</button>';
+  const card = (body: string, last: boolean) => `<div class="apply-form-array-card__3QF2H"><div class="apply-form-array-card-content__eZqzM">${body}</div><div class="apply-form-array-card-operate__zskMQ"><button type="button" class="ud__button ud__button--icon ud__button--icon-default ud__button--icon-size-md apply-form-array-card-delete__1RIY6"><span class="universe-icon"></span></button>${last ? add : ""}</div></div>`;
+  const list = (title: string, id: string, cards: string[]) =>
+    `<div class="${cards.length ? "" : "applyFormModuleWrapper-empty "}applyFormModuleWrapper__2JZaE"><div class="applyFormModuleWrapper-left"><div class="applyFormModuleWrapper-title"><p class="applyFormModuleWrapper-text sofiaBold">${title}</p></div></div><div class="applyFormModuleWrapper-right"><div id="formily-item-${id}" class="ud-formily-item ud-formily-item-layout-horizontal ud-formily-item-size-medium"><div class="ud-formily-item-control"><div class="ud-formily-item-control-content"><div class="ud-formily-item-control-content-component">${cards.length ? cards.map((body, index) => card(body, index === cards.length - 1)).join("") : floatAdd}</div></div></div></div></div></div>`;
+  const blank = { career_list: jobCard(), internship_list: jobCard(), education_list: schoolCard() };
+  const newCard = card("BODY", true);
+  await context.route(`${bytedanceOrigin}/**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><html><head><title>Apply</title></head><body><div class="resumeEditForm saasResumeEditForm"><div class="resumeEditForm-wrapper"><form autocomplete="off">
+        ${list("Work Experience", "career_list", [])}
+        ${list("Education", "education_list", [schoolCard("Virginia Tech", "Data Science")])}
+        ${list("Internship Experience", "internship_list", [])}
+      </form></div></div><script>
+        const blank = ${JSON.stringify(blank)};
+        const newCard = ${JSON.stringify(newCard)};
+        window.adds = {};
+        // The site draws a new card after a moment, the Add button moving
+        // into its last card.
+        document.addEventListener("click", (event) => {
+          const button = event.target.closest("button");
+          if (!button || button.textContent.trim() !== "Add") return;
+          const list = button.closest('[id^="formily-item-"]');
+          window.adds[list.id] = (window.adds[list.id] || 0) + 1;
+          setTimeout(() => {
+            const holder = list.querySelector(".ud-formily-item-control-content-component");
+            button.remove();
+            holder.closest(".applyFormModuleWrapper__2JZaE").classList.remove("applyFormModuleWrapper-empty");
+            holder.insertAdjacentHTML("beforeend", newCard.replace("BODY", blank[list.id.replace("formily-item-", "")]));
+          }, 150);
+        });
+      </script></body></html>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${bytedanceOrigin}/en/resume/7714100000000000002/apply`);
+  await enqueue([page]);
+  const companies = (id: string) => page.locator(`#formily-item-${id} input[data-form-field-name="company"]`);
+  await expect(companies("career_list")).toHaveCount(2, { timeout: 60_000 });
+  await expect(companies("career_list").nth(0)).toHaveValue("Acme", { timeout: 30_000 });
+  await expect(companies("career_list").nth(1)).toHaveValue("Solo Studio");
+  await expect(page.locator('#formily-item-career_list input[data-form-field-name="title"]').nth(1)).toHaveValue("Founder");
+  await expect(companies("internship_list")).toHaveCount(1);
+  await expect(companies("internship_list").nth(0)).toHaveValue("Contoso");
+  await expect(page.locator('#formily-item-internship_list input[data-form-field-name="title"]')).toHaveValue("Software Engineer Intern");
+  await expect(page.locator('#formily-item-education_list input[data-form-field-name="school"]')).toHaveCount(2);
+  await expect(page.locator('#formily-item-education_list input[data-form-field-name="field_of_study"]').nth(1)).toHaveValue("Computer Science");
+  expect(await page.evaluate(() => (window as any).adds)).toEqual({ "formily-item-career_list": 2, "formily-item-internship_list": 1, "formily-item-education_list": 1 });
+});
+
+// ByteDance's job card dates are a month range whose end takes a held job's
+// "Present" only from its picker (a Present cell shown when the end box is
+// clicked): the fill left both held jobs' ends empty, and the form said
+// "Please enter the full time".
+test("a ByteDance job card's end is Present, picked from its date picker, for a job still held", async () => {
+  test.setTimeout(120000);
+  const work = [
+    { organization: "Acme", title: "Associate", location: "Tucson, AZ", details: "Built XR tools.", startDate: "2026-03", endDate: "" },
+  ];
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, work } });
+  const item = (name: string, label: string, control: string) =>
+    `<div data-form-field-id="${name}" data-form-field-name="${name}" data-form-field-i18n-name="${label}" id="formily-item-${name}" class="ud-formily-item ud-formily-item-layout-vertical ud-formily-item-size-large"><div class="ud-formily-item-label"><div class="ud-formily-item-label-content"><span><label>${label}</label></span></div><span class="ud-formily-item-colon"></span></div><div class="ud-formily-item-control"><div class="ud-formily-item-control-content"><div class="ud-formily-item-control-content-component">${control}</div></div></div></div>`;
+  const box = (value: string) => `<div class="ud__input ud__input--size-lg"><label class="ud__input-input-wrap"><div class="ud__input-input__placeholder__wrapper"><input class="ud__native-input" value="${value}"></div></label></div>`;
+  await context.route(`${bytedanceOrigin}/**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><html><head><title>Apply</title><style>.hidden{display:none}</style></head><body><div class="resumeEditForm saasResumeEditForm"><div class="resumeEditForm-wrapper"><form autocomplete="off">
+        <div class="applyFormModuleWrapper__2JZaE"><div class="applyFormModuleWrapper-left"><div class="applyFormModuleWrapper-title"><p class="applyFormModuleWrapper-text sofiaBold">Work Experience</p></div></div><div class="applyFormModuleWrapper-right"><div id="formily-item-career_list" class="ud-formily-item"><div class="ud-formily-item-control"><div class="ud-formily-item-control-content"><div class="ud-formily-item-control-content-component"><div class="apply-form-array-card__3QF2H"><div class="apply-form-array-card-content__eZqzM"><div class="register-form-group-wrapper">
+          ${item("company", "Company name", `<div class="ud__input ud__input--size-lg"><label class="ud__input-input-wrap"><div class="ud__input-input__placeholder__wrapper"><input class="ud__native-input" data-form-field-id="company" data-form-field-name="company" value="Acme"></div></label></div>`)}
+          ${item("start_end_time", "Start &amp; end date", `<div class="throne-biz-date-range-picker-wrapper"><div class="throne-biz-date-range-picker-input throne-biz-date-range-picker-hasValue">${box("2026-03")}</div><div class="throne-biz-date-range-picker-rangeInput-seperator"><div class="throne-biz-date-range-picker-seperator"></div></div><div class="throne-biz-date-range-picker-input">${box("")}</div></div>`)}
+        </div></div></div></div></div></div></div></div></div>
+      </form></div></div>
+      <div class="ud__picker-dropdown throne-biz-date-range-picker-panel hidden"><div class="ud__picker__footer"><div class="ud__picker__cell__inner atsx__ud__picker__cell__inner throne-biz-date-range-picker-cell">Present</div></div></div>
+      <script>
+        const panel = document.querySelector(".throne-biz-date-range-picker-panel");
+        const end = document.querySelectorAll(".throne-biz-date-range-picker-input input")[1];
+        window.typed = [];
+        // Text typed into the box is not kept: the picker sets it.
+        end.addEventListener("input", () => { window.typed.push(end.value); end.value = ""; });
+        end.addEventListener("click", () => panel.classList.remove("hidden"));
+        panel.querySelector(".throne-biz-date-range-picker-cell").addEventListener("click", () => { end.value = "Present"; panel.classList.add("hidden"); });
+      </script></body></html>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${bytedanceOrigin}/en/resume/7714100000000000003/apply`);
+  await enqueue([page]);
+  await expect(page.locator(".throne-biz-date-range-picker-input input").nth(1)).toHaveValue("Present", { timeout: 60_000 });
+  await expect(page.locator(".throne-biz-date-range-picker-input input").nth(0)).toHaveValue("2026-03");
+});
+
 // Apple's Add Resume step shows the résumé saved on the candidate's
 // profile (a preview with "Uploaded: <date>" and a Remove button) and no
 // file input until Remove is pressed; the fill found no field and left a

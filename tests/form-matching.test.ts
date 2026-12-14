@@ -267,6 +267,23 @@ test("internship cards take the saved internships and work cards the other jobs"
   assert.deepEqual(proposals([card("Work Experience", 0), card("Internship Experience", 1)], worked).map((proposal) => proposal.fieldId), ["Work Experience-0"]);
 });
 
+// TikTok's month range takes a held job's end only as its picker's Present:
+// left empty, it said "Please enter the full time".
+test("a held job's end in a month range that takes YYYY-MM is Present", () => {
+  const worked = profileSchema.parse({
+    ...profile,
+    work: [
+      { organization: "Acme", title: "Associate", location: "Blacksburg, VA", startDate: "2026-03", endDate: "", details: "" },
+      { organization: "Contoso", title: "Engineer", location: "Roanoke, VA", startDate: "2023-07", endDate: "2023-09", details: "" },
+    ],
+  });
+  const end = (index: number, overrides: Partial<Field> = {}) => field("End date", { id: `end-${index}`, section: "Work Experience", index, format: "YYYY-MM", ...overrides });
+  assert.equal(proposals([end(0)], worked)[0]?.value, "Present");
+  assert.equal(proposals([end(1)], worked)[0]?.value, "2023-09");
+  // A box that names no such format is not given a word it cannot take.
+  assert.notEqual(proposals([end(0, { format: undefined })], worked)[0]?.value, "Present");
+});
+
 // UKG Pro filled its job rows from the uploaded resume, its projects among
 // them ("Tech" at a project's name) ahead of the last job. With only the
 // site's guesses on the page, rows were paired in page order: the third saved

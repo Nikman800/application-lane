@@ -118,6 +118,31 @@ export async function apply(command: Command) {
         record.fillWarning = undefined;
         results.push({ id: proposal.fieldId, ok: true });
         continue;
+      } else if (element instanceof HTMLInputElement && proposal.value === "Present" &&
+          element.closest(".throne-biz-date-range-picker-wrapper")) {
+        // TikTok's month range takes "Present" only from its own picker: a
+        // job still held has a Present cell there, and typed it was left
+        // empty with "Please enter the full time".
+        if (element.value !== "Present") {
+          fillClick(element);
+          let cell: HTMLElement | undefined;
+          for (let tried = 0; !cell && tried < 30; tried++) {
+            await pause(100);
+            cell = [...document.querySelectorAll<HTMLElement>(".throne-biz-date-range-picker-cell")]
+              .find((candidate) => candidate.textContent?.trim() === "Present" && candidate.getClientRects().length > 0);
+          }
+          if (!cell) throw new Error("The date picker showed no Present. Pick it there.");
+          fillClick(cell);
+          for (let tried = 0; element.value !== "Present" && tried < 20; tried++) await pause(100);
+          if (element.value !== "Present") throw new Error("The date picker did not take Present. Pick it there.");
+        }
+        record.last = valueOf(element);
+        record.revision++;
+        record.automationWritten = true;
+        await awaitSiteSave(savesBefore);
+        record.fillWarning = undefined;
+        results.push({ id: proposal.fieldId, ok: true });
+        continue;
       } else if (tdsDateBox(element)) {
         // A date set from its calendar (Tesla's): the month found, the day
         // clicked.

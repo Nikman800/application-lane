@@ -107,6 +107,10 @@ export type SelectorConfig = {
   // Employer Country, whose State and City appear only after a pick).
   repick?: boolean;
   inputSelectors?: InputSelector[];
+  // On an "experience" rule: a path to the form's own internship list. Where
+  // it is on the page, this list takes only the jobs that are no
+  // internships (an "internships" rule takes those).
+  internshipsPath?: string | string[];
   limit?: number;
   manual?: boolean;
   method?: string;
@@ -154,6 +158,7 @@ export const selectorObjectSchema: z.ZodType<SelectorConfig> = z.lazy(() =>
       hidden: z.boolean().optional(),
       repick: z.boolean().optional(),
       inputSelectors: z.array(inputSelectorSchema).optional(),
+      internshipsPath: pathSchema.optional(),
       limit: z.number().int().positive().optional(),
       manual: z.boolean().optional(),
       method: z.string().optional(),

@@ -2927,10 +2927,20 @@ async function fillRowChoice(
   },
 ): Promise<"break" | "continue" | undefined> {
   if (selector.array || selector.inputSelectors) {
+    // A form that lists internships apart from other work (TikTok's
+    // "Internship Experience" cards beside its "Work Experience" ones) takes
+    // the saved internships in the one and the other jobs in the other.
+    // Row numbers count within that list, as the page-wide fill reads them
+    // (shared/matching.ts, internshipSplit).
+    const internshipRow = (row: Profile["work"][number]) => /\b(intern|internship|co ?op)\b/i.test(row.title || "");
+    if (key === "internships") profile = { ...profile, work: profile.work.filter(internshipRow) };
+    else if (key === "experience" && selector.internshipsPath &&
+        paths(selector.internshipsPath).some((path) => queryXPathAll(root, path, context).length))
+      profile = { ...profile, work: profile.work.filter((row) => !internshipRow(row)) };
     const collection =
       key === "education"
         ? "education"
-        : key === "experience"
+        : key === "experience" || key === "internships"
           ? "experience"
           : undefined;
     // Lists the profile keeps as plain values, one row each: languages,

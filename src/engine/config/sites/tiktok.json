@@ -32,6 +32,61 @@
       ]
     ],
     [
+      "experience",
+      [
+        {
+          "addButtonPath": "//div[@id='formily-item-career_list']//button[normalize-space(.)='Add']",
+          "containerPath": "//div[@id='formily-item-career_list']//div[contains(@class,'apply-form-array-card__')]",
+          "time": 5000,
+          "inputSelectors": [
+            [
+              "company",
+              [
+                ".//input[@data-form-field-name='company']"
+              ]
+            ]
+          ],
+          "internshipsPath": "//div[@id='formily-item-internship_list']"
+        }
+      ]
+    ],
+    [
+      "internships",
+      [
+        {
+          "addButtonPath": "//div[@id='formily-item-internship_list']//button[normalize-space(.)='Add']",
+          "containerPath": "//div[@id='formily-item-internship_list']//div[contains(@class,'apply-form-array-card__')]",
+          "time": 5000,
+          "inputSelectors": [
+            [
+              "company",
+              [
+                ".//input[@data-form-field-name='company']"
+              ]
+            ]
+          ]
+        }
+      ]
+    ],
+    [
+      "education",
+      [
+        {
+          "addButtonPath": "//div[@id='formily-item-education_list']//button[normalize-space(.)='Add']",
+          "containerPath": "//div[@id='formily-item-education_list']//div[contains(@class,'apply-form-array-card__')]",
+          "time": 5000,
+          "inputSelectors": [
+            [
+              "major",
+              [
+                ".//input[@data-form-field-name='field_of_study']"
+              ]
+            ]
+          ]
+        }
+      ]
+    ],
+    [
       "work_auth",
       [
         {
