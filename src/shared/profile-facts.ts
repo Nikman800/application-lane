@@ -281,15 +281,9 @@ export function profileFactAnswer(field: Field, profile: Profile, now = new Date
       const known = current.map(row => degreeLevel(row.title));
       return known.length && known.every(Boolean) ? binary(known.some(level => levels.includes(level)), field) : undefined;
     }
-    // Asked in a row of its own (SuccessFactors' Formal Education repeats it
-    // in every row): that row's entry, "Degree In Progress" while it is under way.
-    // Only a section of rows: a single question under a heading such as
-    // "Education" still takes the highest finished degree.
-    const ofRows = (field.index || 0) > 0 || /\b(formal education|education history|educational history|schools? attended)\b/i.test(field.section || "");
-    if (type === "completed" && inRow && ofRows && row) {
-      if (studying(row, now) === true) return { value: "Degree In Progress", choices: ["In Progress", "Degree in progress"] };
-      return graduated(row, now) === true ? degreeAnswer(row, field) : undefined;
-    }
+    // Asked again in every row (SuccessFactors' Formal Education), it is
+    // still the applicant's highest finished degree, not the row's: a
+    // master's under way does not make its row "Degree In Progress".
     if (type === "completed") return degreeAnswer(highestRow(completed), field);
     if (type === "highest" || type === "level") {
       if (type === "level" && /high school college university other/.test(q)) {
