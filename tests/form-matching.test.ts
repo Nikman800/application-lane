@@ -3975,3 +3975,18 @@ test("a GPA question naming a degree level takes only that level's GPA", () => {
   assert.equal(ask("GPA (Doctorate)"), undefined, "a level not studied gets none");
   assert.equal(ask("What is your GPA?"), "3.84");
 });
+
+// SuccessFactors asks how the applicant heard as two linked lists, "Application
+// Source Type" then "Application Source", and a box "If Other, please explain:".
+test("SuccessFactors' Application Source Type and Application Source lists take Other, and its explain box Application Lane", () => {
+  const none = profileSchema.parse({ ...profile, referralSource: [] });
+  const options = ["No Selection", "Internet", "Job Fair / Event", "Other", "Proactive Sourcing - Recruiter", "Referral", "University"];
+  const type = field("Application Source Type", { id: "type", kind: "combobox", options });
+  const source = field("Application Source", { id: "source", kind: "combobox", options: ["No Selection", "Agency / 3rd Party Search Firm", "Other", "Radio"] });
+  const explain = field("If Other, please explain:", { id: "explain", kind: "text", options: [] });
+  assert.equal(proposals([type], none)[0]?.value, "Other", "the type list is answered");
+  assert.equal(proposals([source], none)[0]?.value, "Other", "the source list is answered");
+  assert.equal(pickListOption(proposals([type], none)[0], options, (option) => option), "Other");
+  assert.equal(pickListOption(proposals([source], none)[0], source.options, (option) => option), "Other");
+  assert.equal(proposals([{ ...type, value: "Other" }, { ...source, value: "Other" }, explain], none).find((p) => p.fieldId === "explain")?.value, "Application Lane");
+});

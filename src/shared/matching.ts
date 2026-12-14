@@ -2966,7 +2966,7 @@ function techStackBox(field: Field, fields: Field[], profile: Profile): Answer |
 // a list names under its Other, with the name in the box beside it.
 export const HEARD_DEFAULT = "Application Lane";
 const jobBoards = ["Job Board", "Job Boards", "Online Job Board", "Internet Job Board", "Job Board/Website"];
-const hearQuestion = /\bhow did you (first )?(hear|learn|find out|come to know) (about|of)\b|\bhow you (first )?(heard|learned|found out|came to know) (about|of)\b|\bwhere did you (first )?(hear|learn|find out|see|find)\b|\bhow did you (find|discover|come across)\b|^(source|referral source|recruitment source|candidate source|application source|how did you hear)$/;
+const hearQuestion = /\bhow did you (first )?(hear|learn|find out|come to know) (about|of)\b|\bhow you (first )?(heard|learned|found out|came to know) (about|of)\b|\bwhere did you (first )?(hear|learn|find out|see|find)\b|\bhow did you (find|discover|come across)\b|^(source|referral source|recruitment source|candidate source|application source|application source type|how did you hear)$/;
 export function heardSources(profile: Profile): string[] {
   const people = new Set((profile.references || []).map((reference) => normalize(reference.name || "")).filter(Boolean));
   const own = (profile.referralSource || []).map((source) => source.trim()).filter((source) => source && !people.has(normalize(source)));

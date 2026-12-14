@@ -142,7 +142,7 @@ function educationQuestion(field: Field): "current" | "completed" | "highest" | 
   const q = question(field.question || field.label);
   if (/^(what|which) degree are you currently (pursuing|enrolled in|working toward|working towards)$|^(what is your )?current degree program$|^degree in progress$|^please indicate your degree of study$/.test(q)) return "current";
   if (/^are you currently (pursuing|working toward|working towards|enrolled in) (a |an )?(bachelor s|bachelors|master s|masters|doctorate|doctoral|phd|ph d)( or (bachelor s|bachelors|master s|masters|doctorate|doctoral|phd|ph d))? degree( program)?$/.test(q)) return "enrolled";
-  if (/^(what is (the |your )?)?highest (level of )?(education|degree)( you have| that you have)? (completed|earned|achieved|obtained|received)$|^highest degree achieved$/.test(q)) return "completed";
+  if (/^(what is (the |your )?)?highest (level of )?(education|degree)( you have| that you have)? (completed|earned|achieved|obtained|received)( if any)?$|^highest degree achieved$/.test(q)) return "completed";
   if (/^(what is (the |your )?)?highest (level of )?(education|degree) (you are pursuing or have completed|completed or in progress|completed or in progress degree)$/.test(q)) return "highest";
   if (/^(education level|level high school college university other)$/.test(q)) return "level";
   if (/^(please choose the appropriate )?degree status$/.test(q)) return "status";
@@ -280,6 +280,15 @@ export function profileFactAnswer(field: Field, profile: Profile, now = new Date
       ];
       const known = current.map(row => degreeLevel(row.title));
       return known.length && known.every(Boolean) ? binary(known.some(level => levels.includes(level)), field) : undefined;
+    }
+    // Asked in a row of its own (SuccessFactors' Formal Education repeats it
+    // in every row): that row's entry, "Degree In Progress" while it is under way.
+    // Only a section of rows: a single question under a heading such as
+    // "Education" still takes the highest finished degree.
+    const ofRows = (field.index || 0) > 0 || /\b(formal education|education history|educational history|schools? attended)\b/i.test(field.section || "");
+    if (type === "completed" && inRow && ofRows && row) {
+      if (studying(row, now) === true) return { value: "Degree In Progress", choices: ["In Progress", "Degree in progress"] };
+      return graduated(row, now) === true ? degreeAnswer(row, field) : undefined;
     }
     if (type === "completed") return degreeAnswer(highestRow(completed), field);
     if (type === "highest" || type === "level") {

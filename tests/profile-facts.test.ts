@@ -221,3 +221,15 @@ test("returning to a degree program after the internship is answered from the ro
   assert.equal(profileFactAnswer(field(label), role("Software Engineering Intern"), now), undefined);
   assert.equal(value(label, role("Software Engineering Intern")), undefined);
 });
+
+// SuccessFactors' Formal Education asks "What is the highest level of education you
+// have completed, if any?" in every row, a list read when opened (no options at
+// first): each row answers from its own entry, a degree under way as "Degree In Progress".
+test("each Formal Education row answers the highest level from its own entry, a degree under way as in progress", () => {
+  const ask = "What is the highest level of education you have completed, if any?";
+  const row = (index: number) => ({ kind: "combobox" as const, options: [], section: "Formal Education", index });
+  assert.equal(value(ask, profile, row(0)), "Degree In Progress");
+  assert.equal(value(ask, profile, row(1)), "Bachelor of Science");
+  // One question under a plain "Education" heading is no row: the highest finished degree.
+  assert.equal(value(ask, profile, { kind: "combobox", options: [], section: "Education", index: 0 }), "Bachelor of Science");
+});
