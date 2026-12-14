@@ -574,10 +574,17 @@ export async function selectCustom(
             // too: the box's wrapper where it holds the list, else the
             // list while focus is in it.
             const list = () => document.getElementById(option.id)?.closest('[role="listbox"]') || option.closest('[role="listbox"]');
-            let holder: Element | null = element.parentElement;
-            while (holder && holder !== document.body && !holder.contains(list())) holder = holder.parentElement;
+            // Read again each time: the form is drawn again now and then,
+            // and the wrapper found at the start may be the one that went.
+            const holderOf = (): Element | null => {
+              const shown = list();
+              let found: Element | null = element.parentElement;
+              while (found && found !== document.body && !found.contains(shown)) found = found.parentElement;
+              return found;
+            };
             const keysTo = (): Element => {
               const shown = list();
+              const holder = holderOf();
               if (holder && holder !== document.body && shown && holder.contains(shown)) return holder;
               return shown && shown.contains(document.activeElement) ? shown : element;
             };
@@ -598,6 +605,17 @@ export async function selectCustom(
               for (let steps = 0; steps <= options.length + 1 && active() !== option.id && allowed(); steps++) {
                 const before = active();
                 cs.trustedWrite = keysTo();
+                // The form drawn again takes the focus with the option that
+                // held it: a key then lands on the page, not the list, and
+                // is read as the applicant's. The box is focused again, as
+                // the fill's first key found it, and the walk goes on from
+                // the live list.
+                const focused = document.activeElement;
+                if (!focused || (focused !== element && !cs.trustedWrite.contains(focused))) {
+                  (element as HTMLElement).focus({ preventScroll: true });
+                  await pause(120);
+                  if (!allowed()) break;
+                }
                 await requestTrustedType(element, { applicationId: cs.applicationId, operation: cs.operation, documentId }, "", 0, keys.signal, allowed, false, at(before) > target ? -1 : 1, true);
                 await pause(120);
                 await settle(before);
