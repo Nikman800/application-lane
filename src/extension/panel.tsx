@@ -20,6 +20,7 @@ import { Appearance } from "./appearance";
 import { isGoal, useStoredValue } from "./prefs";
 import { ConnectCard, OnboardingChecklist } from "./onboarding";
 import { computeProgress, DEFAULT_DAILY_GOAL } from "../shared/progress";
+import { siteRuleWrite } from "./background/site-rule-write";
 import { ATTACHMENT_LIMIT, issueSummary, newIssueLink, replacedSummary, sharedFileName, type SharedReport } from "../shared/share";
 import {
 
@@ -206,7 +207,7 @@ const fillSources: Record<string, string> = {
   "reviewed-field-fallback": "AI, from your saved details",
   "reviewed-answer": "AI-written answer",
   "cover-letter": "From your cover letter",
-  "site-rule": "Site rule",
+  "site-rule": "This job site's fill steps",
 };
 // What this extension filled on the application, each with how: folded by
 // default, above Needs you.
@@ -214,7 +215,12 @@ export function FilledList({ app, profile }: { app: Pick<Application, "ownWrites
   const latest = new Map<string, OwnWrite>();
   for (const entry of [...(app.siteRuleWrites || []), ...(app.ownWrites || [])])
     latest.set(`${entry.section || ""}\u0000${entry.index ?? ""}\u0000${entry.label}`, entry);
-  const entries = [...latest.values()];
+  // A site-rule value recorded before its value and profile detail were
+  // (it read only "first name · Site rule"): the same reading of the profile, made now.
+  const entries = [...latest.values()].map((entry) =>
+    entry.source === "site-rule" && !entry.value && !entry.basis && profile
+      ? { ...entry, ...siteRuleWrite(entry.label.replace(/ /g, "_"), profile), label: entry.label }
+      : entry);
   if (!entries.length) return null;
   const caution = new Map((app.aiFilled || []).filter((entry) => entry.caution).map((entry) => [entry.label, entry.caution!]));
   return (
