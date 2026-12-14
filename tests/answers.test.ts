@@ -1393,7 +1393,7 @@ test("a question about the posting's Job ID is answered from the posting, withou
   const list = field("Please select the correct Job ID found at the top of this job posting.", { id: "jobid", kind: "select", options: ["09995", "12549", "10097", "12459"] });
   const result = await writeFieldFallback(
     config,
-    { ...request([list]), description: "Software Engineer\nJob ID: 10097\nDate Posted: December 2, 2026", purpose: "field-fallback", fallbackReasons: [{ fieldId: "jobid", reason: "Normal fill could not match this field." }] },
+    { ...request([list]), description: "Software EngineerJob ID: 10097Date Posted: December 2, 2026", purpose: "field-fallback", fallbackReasons: [{ fieldId: "jobid", reason: "Normal fill could not match this field." }] },
     profile,
     new AbortController().signal,
   );

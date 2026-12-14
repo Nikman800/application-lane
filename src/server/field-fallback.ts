@@ -209,9 +209,10 @@ export function postingIdDrafts(fields: Field[], description: string): FieldFall
     if (!field.options.length || !postingIdLabel.test(`${field.question || ""} ${field.label}`)) continue;
     const named = field.options.filter((option) => {
       const id = option.trim();
+      // A page's text may run the next line on: "Job ID: 10097Date Posted".
       if (!/^[\w-]{2,30}$/.test(id)) return false;
       const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      return new RegExp(`\\b(job|requisition|req|posting|position|vacancy)\\s*(id|number|no\\.?|#|code)\\s*[:#]?\\s*${escaped}(?![\\w-])`, "i").test(description);
+      return new RegExp(`(job|requisition|req|posting|position|vacancy)\\s*(id|number|no\\.?|#|code)\\s*[:#]?\\s*${escaped}${/\d$/.test(id) ? "(?![\\d-])" : "(?![\\w-])"}`, "i").test(description);
     });
     if (named.length !== 1) continue;
     drafts.push({
