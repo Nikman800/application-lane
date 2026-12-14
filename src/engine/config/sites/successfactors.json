@@ -292,7 +292,7 @@
               [
                 {
                   "path": [
-                    ".//div[contains(@class,'RCMFormField')][label[contains(@class,'rcmFormFieldLabel')][starts-with(translate(normalize-space(translate(.,'* ','  ')),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'country')]]//input[contains(@class,'rcmpaginatedselectinput')]"
+                    ".//div[contains(@class,'RCMFormField')][label[contains(@class,'rcmFormFieldLabel')][starts-with(translate(normalize-space(translate(.,'* ','  ')),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'country') or starts-with(translate(normalize-space(translate(.,'* ','  ')),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'company country')]]//input[contains(@class,'rcmpaginatedselectinput')]"
                   ],
                   "actions": [
                     {

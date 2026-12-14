@@ -17863,7 +17863,8 @@ test("SuccessFactors uploads the resume through its dialog and fills rows it add
           row.innerHTML = '<div class="RCMFormField"><label class="rcmFormFieldLabel"><span class="requiredField">*</span>&nbsp;Start Date</label><div class="fieldComponentInput"><div class="datePicker"><ui5-date-picker-xweb-calendar-widget accessible-name="Start Date" title="Start Date"></ui5-date-picker-xweb-calendar-widget></div></div></div>'
             + '<div class="RCMFormField"><label class="rcmFormFieldLabel" for="pos' + rows + '"><span class="requiredField">*</span>&nbsp;Position</label><div class="fieldComponentInput"><input type="text" id="pos' + rows + '" name="VFLD9"></div></div>'
             + '<div class="RCMFormField"><label class="rcmFormFieldLabel" for="co' + rows + '"><span class="requiredField">*</span>&nbsp;Company</label><div class="fieldComponentInput"><input type="text" id="co' + rows + '" name="VFLD1"></div></div>'
-            + '<div class="RCMFormField"><label class="rcmFormFieldLabel"><span class="requiredField">*</span>&nbsp;Country</label><div class="fieldComponentInput"><input role="combobox" aria-label="Country" class="rcmpaginatedselectinput rowCountry"></div></div>';
+            // Another employer's form labels the first row's "Company Country".
+            + '<div class="RCMFormField"><label class="rcmFormFieldLabel"><span class="requiredField">*</span>&nbsp;' + (rows === 1 ? 'Company Country' : 'Country') + '</label><div class="fieldComponentInput"><input role="combobox" aria-label="' + (rows === 1 ? 'Company Country' : 'Country') + '" class="rcmpaginatedselectinput rowCountry"></div></div>';
           document.getElementById('rows').append(row);
           searchable(row.querySelector('.rowCountry'), ['United States', 'United States Minor Outlying Islands']);
         });
@@ -17891,7 +17892,7 @@ test("SuccessFactors uploads the resume through its dialog and fills rows it add
     .poll(async () => (await state()).applications[0].status, { timeout: 120000 })
     .toMatch(/^(ready|awaiting-user|failed)$/);
   // Each row's own Country; an unavailable field of study stays manual.
-  await expect(page.locator(".rowCountry").nth(0)).toHaveAttribute("data-picked", "United States");
+  await expect(page.locator(".rowCountry").nth(0), "a work row's Company Country is chosen like its Country").toHaveAttribute("data-picked", "United States");
   await expect(page.locator(".rowCountry").nth(1)).toHaveAttribute("data-picked", "United States");
   await expect(page.locator(".fieldOfStudy")).not.toHaveAttribute("data-picked", /.+/);
   await expect(page.locator(".fieldOfStudy")).not.toHaveValue("Other");
@@ -17899,7 +17900,7 @@ test("SuccessFactors uploads the resume through its dialog and fills rows it add
   await expect(page.locator('[aria-label="Country of Residence"]')).toHaveValue("United States");
   // Rows are told apart: each field has its own section and row.
   const observed = await content(page, { type: "INSPECT" });
-  const countries = observed.data.fields.filter((f: { label: string }) => f.label === "* Country" || f.label === "Country");
+  const countries = observed.data.fields.filter((f: { label: string }) => /^(\* )?(Company )?Country$/.test(f.label));
   expect(countries.map((f: { section?: string; index?: number }) => [f.section, f.index])).toEqual([
     ["Work Experiences", 0],
     ["Work Experiences", 1],
