@@ -3,7 +3,9 @@
   "urls": [
     "*://lifeattiktok.com/resume/*/apply*",
     "*://*.lifeattiktok.com/resume/*/apply*",
-    "*://careers.tiktok.com/resume/*/apply*"
+    "*://careers.tiktok.com/resume/*/apply*",
+    "*://jobs.bytedance.com/resume/*/apply*",
+    "*://jobs.bytedance.com/*/resume/*/apply*"
   ],
   "urlsExcluded": [],
   "embeddedPaths": [],

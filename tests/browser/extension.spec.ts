@@ -90,6 +90,7 @@ const ukgOrigin = "https://recruiting2.ultipro.com";
 const ripplingOrigin = "https://ats.rippling.com";
 const teslaOrigin = "https://www.tesla.com";
 const tiktokOrigin = "https://lifeattiktok.com";
+const bytedanceOrigin = "https://jobs.bytedance.com";
 const appleOrigin = "https://jobs.apple.com";
 const smartRecruitersOrigin = "https://jobs.smartrecruiters.com";
 // Pages the fixture server itself serves, for tabs the extension opens: a
@@ -295,7 +296,7 @@ test.beforeEach(async () => {
       backendOrigin,
     ),
   );
-  manifest.host_permissions.push(...[...atsOrigins, oracleOrigin, microsoftOrigin, workableOrigin, sapsfOrigin, adpOrigin, talNetOrigin, amazonOrigin, paylocityOrigin, jazzOrigin, jobviteOrigin, avatureOrigin, avatureOwnDomainOrigin, breezyOrigin, bambooOrigin, ukgOrigin, ripplingOrigin, teslaOrigin, tiktokOrigin, appleOrigin, smartRecruitersOrigin, "https://smartapply.indeed.com", "https://www.linkedin.com"].map((origin) => `${origin}/*`));
+  manifest.host_permissions.push(...[...atsOrigins, oracleOrigin, microsoftOrigin, workableOrigin, sapsfOrigin, adpOrigin, talNetOrigin, amazonOrigin, paylocityOrigin, jazzOrigin, jobviteOrigin, avatureOrigin, avatureOwnDomainOrigin, breezyOrigin, bambooOrigin, ukgOrigin, ripplingOrigin, teslaOrigin, tiktokOrigin, bytedanceOrigin, appleOrigin, smartRecruitersOrigin, "https://smartapply.indeed.com", "https://www.linkedin.com"].map((origin) => `${origin}/*`));
   await writeFile(
     join(extensionPath, "manifest.json"),
     JSON.stringify(manifest),
@@ -8072,8 +8073,7 @@ test("Rippling's starred radio question left for the applicant is observed as re
 // from an earlier application stayed in the Resume slot ("Last updated:"), and the Work Authorization and Others questions, UD selects
 // whose search box is read-only and whose options carry no role, were never
 // answered. The slot takes the tailored resume once; the lists are picked.
-test("TikTok's resume slot takes the tailored resume once, and its Work Authorization and Others lists are picked", async () => {
-  test.setTimeout(180000);
+async function tiktokForm(origin: string, path: string) {
   const section = (title: string, body: string) =>
     `<div class="applyFormModuleWrapper applyFormModuleWrapper__2JZaE"><div class="applyFormModuleWrapper-left"><div class="applyFormModuleWrapper-title"><p class="applyFormModuleWrapper-text sofiaBold">${title}</p></div></div><div class="applyFormModuleWrapper-right">${body}</div></div>`;
   const item = (name: string, label: string, control: string) =>
@@ -8083,7 +8083,7 @@ test("TikTok's resume slot takes the tailored resume once, and its Work Authoriz
       ? `<div class="ud__overflow ud__select__selector__search"><span class="ud__select__selector__search__input_container"><input id="${id}" tabindex="0" role="combobox" autocomplete="off" type="search" class="ud__select__selector__search__input ud__native-input" value=""></span></div>`
       : `<div class="ud__select__selector__search"><input id="${id}" tabindex="0" role="combobox" autocomplete="off" type="search" readonly class="ud__select__selector__search__input ud__native-input" value=""></div>`}</div><div class="ud__select__selector__arrow"><span class="universe-icon"></span></div></div></div>`;
   const sources = ["Campus Event (e.g. Career Fair, Recruitment Talk, etc.)", "School career development office", "Word-of-mouth through friends/campus ambassadors", "Recruitment Website", "Recommendation by company employee", "Social Networking Platforms", "Internet Search", "Others"];
-  await context.route(`${tiktokOrigin}/**`, (route) =>
+  await context.route(`${origin}/**`, (route) =>
     route.fulfill({
       contentType: "text/html",
       body: `<!doctype html><html><head><title>Apply</title></head><body><div class="resumeEditForm saasResumeEditForm"><div class="resumeEditForm-wrapper"><form autocomplete="off">
@@ -8188,7 +8188,7 @@ test("TikTok's resume slot takes the tailored resume once, and its Work Authoriz
   );
   await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, workAuthorization: "Yes", sponsorship: "No", referralSource: ["LinkedIn"] } });
   const page = await context.newPage();
-  await page.goto(`${tiktokOrigin}/resume/7705012688944810245/apply?redirect_path=%2Fresume%2F7705012688944810245%2Fapply`);
+  await page.goto(`${origin}${path}`);
   await panel.bringToFront();
   await enqueue([page]);
   await expect.poll(() => page.evaluate(() => (window as any).uploaded), { timeout: 60000 }).toEqual([expect.stringMatching(/resume.*\.pdf$/i)]);
@@ -8206,6 +8206,17 @@ test("TikTok's resume slot takes the tailored resume once, and its Work Authoriz
   // The list that takes several choices is closed once its choice is made,
   // not left open over the form.
   await expect(page.locator(".ud__select__dropdown:not(.ud__select__dropdown-hidden)")).toHaveCount(0);
+}
+test("TikTok's resume slot takes the tailored resume once, and its Work Authorization and Others lists are picked", async () => {
+  test.setTimeout(180000);
+  await tiktokForm(tiktokOrigin, "/resume/7705012688944810245/apply?redirect_path=%2Fresume%2F7705012688944810245%2Fapply");
+});
+// ByteDance's own careers site runs the same form under /en/resume/<id>/apply:
+// with no rules for it, an old resume stayed and its Work Authorization lists
+// were left as unlabelled.
+test("ByteDance's careers form takes the tailored resume and its Work Authorization lists, as TikTok's does", async () => {
+  test.setTimeout(180000);
+  await tiktokForm(bytedanceOrigin, "/en/resume/7714100000000000000/apply");
 });
 
 // Apple's Add Resume step shows the résumé saved on the candidate's
