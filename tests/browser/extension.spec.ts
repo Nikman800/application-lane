@@ -19314,6 +19314,7 @@ test("a Workday questionnaire's transcript upload gets the transcript, not a sec
     body: `<!doctype html><main data-automation-id="applicationPage">
       <div data-fkit-id="secondaryQuestionnaire--null">
         ${question("5f5dd9f5d3e91001b0069a1fe3bd0005", "rich-label369", "Upload your most recent unofficial college transcript.")}
+        ${question("5f5dd9f5d3e91001b0069a1fe3bd0006", "rich-label370", "Please upload a copy of your most recent transcript")}
       </div></main>`,
   }));
   appConfig.transcriptsDir = await scratch("lane-transcripts-");
@@ -19324,8 +19325,9 @@ test("a Workday questionnaire's transcript upload gets the transcript, not a sec
   await background(page);
   await enqueue([page]);
   await expect.poll(async () => (await state()).applications[0]?.status, { timeout: 40_000 }).toMatch(/ready|awaiting-user/);
-  const chosen = () => page.locator('input[type="file"]').evaluate((input: HTMLInputElement) => input.files?.[0]?.name || "");
-  await expect.poll(chosen, { message: "the questionnaire's transcript upload gets the transcript", timeout: 30_000 }).toBe("Unofficial_Transcript.pdf");
+  // Asked twice, the transcript goes into both.
+  const chosen = () => page.locator('input[type="file"]').evaluateAll((inputs: HTMLInputElement[]) => inputs.map((input) => input.files?.[0]?.name || ""));
+  await expect.poll(chosen, { message: "the questionnaire's transcript upload gets the transcript", timeout: 30_000 }).toEqual(["Unofficial_Transcript.pdf", "Unofficial_Transcript.pdf"]);
 });
 
 // A Rippling form: an uploaded file shows as a chip inside the uploader's

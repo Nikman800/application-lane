@@ -376,8 +376,13 @@ export function inspect(): Observation {
   const sameAnswer = (field: Field) =>
     /^(text|date)$/.test(field.kind) &&
     /^(your )?(full |legal )?name$|^(today s date|todays date|current date|date)$/.test(normalize(field.label));
+  // A transcript asked for twice ("Upload your most recent unofficial
+  // college transcript", then "Please upload a copy of your most recent
+  // transcript", one employer's Workday questionnaire) is one document: the
+  // same file answers both. (A transcript for one degree is labelled so.)
+  const sameDocument = (field: Field) => field.kind === "file" && field.documentKind === "transcript";
   for (const field of fields)
-    if ((twins.get(twinKey(field)) || 0) > 1 && !positionedRadioGroups.has(field.id) && !sameList(field) && !sameAnswer(field)) {
+    if ((twins.get(twinKey(field)) || 0) > 1 && !positionedRadioGroups.has(field.id) && !sameList(field) && !sameAnswer(field) && !sameDocument(field)) {
       field.protected = true;
       field.protectedReason ||= "another field has the same label";
     }
