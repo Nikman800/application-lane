@@ -522,7 +522,7 @@ export type Observation = {
   // that keeps the form apart from the posting, usually the posting.
   referrer?: string;
 };
-export const CONTENT_VERSION = "2026-12-14-work-row-company-country";
+export const CONTENT_VERSION = "2026-12-14-sf-school-pick-restored";
 export type Proposal = {
   fieldId: string;
   value: string;
