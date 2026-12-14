@@ -10523,6 +10523,67 @@ test("a Workable entry's MM/YYYY dates are typed so the saved entry keeps them",
   await page.close();
 });
 
+// one employer's Workable form: each entry editor reports "changed" or "saved"
+// for its row through one 200 ms delayed call, and its date box
+// (react-datepicker) takes what was typed when it is left. Update was clicked
+// with the date box still focused, so the box was left as the editor closed,
+// "changed" came after "saved", and Submit was refused with "You have unsaved
+// changes" for an entry that had no editor left to save or cancel.
+test("a Workable entry is saved with its date box left first, so no unsaved change outlives the editor", async () => {
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile,
+    education: [
+      { organization: "Pennsylvania State University, University Park", title: "Bachelor of Science", fieldOfStudy: "Computer Science", startDate: "2020-09", endDate: "2024-06", location: "University Park, PA", details: "" },
+    ] } });
+  await context.route(`${workableOrigin}/acme/j/SETTLE123AB/apply**`, (route) => route.fulfill({ contentType: "text/html",
+    body: `<!doctype html><title>Apply</title><main><form data-ui="application-form">
+      <label for="firstname">First name</label><input id="firstname" name="firstname">
+      <div data-ui="education"><p>Education</p><button data-ui="add-section" aria-label="Add Education" type="button">+ Add</button><ul></ul></div>
+      </form></main><script>
+        window.unsaved = {};
+        let next = 1;
+        const add = document.querySelector('[aria-label="Add Education"]');
+        add.addEventListener('click', () => {
+          add.disabled = true;
+          const id = 'section-' + next++;
+          // The editor's delayed report: the last call within 200 ms wins.
+          let timer, last;
+          const report = (hasChanges) => { last = hasChanges; clearTimeout(timer); timer = setTimeout(() => { window.unsaved[id] = last; }, 200); };
+          const li = document.createElement('li');
+          li.innerHTML = '<div data-ui="editor"><label><span id="school_label">School</span><input id="school" name="school" aria-labelledby="school_label" required></label>'
+            + '<label><span id="start_date_label">Start date</span><input id="start_date" name="start_date" type="text" inputmode="tel" placeholder="MM/YYYY" aria-labelledby="start_date_label"></label>'
+            + '<label><span id="end_date_label">End date</span><input id="end_date" name="end_date" type="text" inputmode="tel" placeholder="MM/YYYY" aria-labelledby="end_date_label"></label>'
+            + '<button type="button" data-ui="save-section">Update</button></div>';
+          document.querySelector('[data-ui="education"] ul').prepend(li);
+          li.querySelector('#school').addEventListener('input', () => report(true));
+          const state = { start_date: "", end_date: "" };
+          for (const name of ["start_date", "end_date"]) {
+            const input = li.querySelector('#' + name);
+            input.addEventListener('input', () => report(true));
+            // Leaving the box takes the typed date: a change for the editor.
+            input.addEventListener('blur', () => { state[name] = input.value; report(true); });
+          }
+          li.querySelector('[data-ui="save-section"]').addEventListener('click', () => {
+            report(false);
+            const saved = document.createElement('div');
+            saved.setAttribute('data-ui', 'group');
+            saved.textContent = li.querySelector('#school').value + '|' + li.querySelector('#start_date').value + '|' + li.querySelector('#end_date').value;
+            // The focused box is left as the editor goes, after the save.
+            const focused = li.contains(document.activeElement) ? document.activeElement : null;
+            li.replaceChildren(saved);
+            if (focused) focused.dispatchEvent(new FocusEvent('blur'));
+            add.disabled = false;
+          });
+        });
+      </script>` }));
+  const page = await context.newPage();
+  await page.goto(`${workableOrigin}/acme/j/SETTLE123AB/apply/`);
+  await enqueue([page]);
+  await expect(page.locator('[data-ui="education"] [data-ui="group"]')).toHaveText("Pennsylvania State University, University Park|09/2020|06/2024", { timeout: 45000 });
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => Object.values((window as any).unsaved).some(Boolean)), "no saved entry is left marked unsaved").toBe(false);
+  await page.close();
+});
+
 // one employer's Greenhouse form:
 // every employment row asks "Current role", and with no row told apart the
 // boxes were one field asked three times and all were left.

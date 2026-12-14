@@ -2332,6 +2332,20 @@ export async function interpretConfig(
         (request.entrySave || entrySave(request.element, options.context, currentForbidden));
       if (!save && isForbiddenClick(request.element, currentForbidden, clicks, options.context))
         throw new Error(forbiddenReason(request.element));
+      // An entry is saved only once its editor has settled. Workable's date
+      // box (react-datepicker) takes what was typed on leaving it, and
+      // reports "changed" for its editor through the same delayed call that
+      // Update reports "saved" with: left focused, it was left as the editor
+      // closed, after Update, and the form refused Submit for an entry with
+      // "unsaved changes" that no longer had an editor to save or cancel.
+      if (save && options.context) {
+        const active = request.element.ownerDocument.activeElement as HTMLElement | null;
+        if (active && active !== request.element && options.context.contains(active) &&
+            active.matches("input,textarea,select,[contenteditable]")) {
+          active.blur();
+          await sleep(250, options.signal);
+        }
+      }
       if (!nonMutatingMethods.has(request.method) &&
           request.element.matches('input[type="radio"],input[type="checkbox"],[role="radio"],[role="checkbox"],[role="option"]') &&
           /^(other\b|not listed\b)/i.test(labelOf(request.element)) &&
