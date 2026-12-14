@@ -270,6 +270,16 @@ export async function liveCommand(message: { action?: string; applicationId?: st
     if (opened.id !== undefined) await attachTab(app, opened.id);
     return "Its tab was closed, so it was opened again.";
   }
+  // As the panel card's edit (lane details): its job title, posting link or
+  // employer, for one taken wrongly (a sign-in page's title).
+  if (message.action === "details") {
+    const given = JSON.parse(message.data || "{}") as { title?: unknown; postingUrl?: unknown; company?: unknown };
+    const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
+    const change = { title: text(given.title), postingUrl: text(given.postingUrl), company: text(given.company) };
+    if (!change.title && !change.postingUrl && !change.company) throw new Error("Nothing to change.");
+    await uiMessage({ type: "UPDATE_APP", id: app.id, ...(change.title ? { title: change.title } : {}), ...(change.company ? { company: change.company } : {}), ...(change.postingUrl ? { postingUrl: change.postingUrl } : {}) });
+    return `Changed: ${Object.entries(change).filter(([, value]) => value).map(([key]) => ({ title: "title", postingUrl: "posting link", company: "employer" })[key]).join(", ")}.`;
+  }
   // As the panel's Mark submitted (the TUI's m).
   if (message.action === "submitted") {
     await uiMessage({ type: "SET_WORKFLOW", id: app.id, stage: "submitted", reason: "" });

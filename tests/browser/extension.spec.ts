@@ -5435,6 +5435,39 @@ test("links queued from the command line are tracked, and the queue is mirrored 
 // The command line's fill and switch (npm run lane -- fill | switch | ui)
 // reach the extension over its live line to the backend at once, as the side
 // panel's Fill this step would, and the queue comes back over it.
+// One employer's application took a LinkedIn sign-in page's title and a
+// posting link guessed from its form, and only the panel's card could change
+// them, so the fixer could not correct them: lane details does what the
+// card's edit does.
+test("the command line changes an application's title and posting link over the live line", async () => {
+  const { default: WebSocket } = await import("ws");
+  const page = await context.newPage();
+  await page.goto(`${origin}/live-fill`);
+  await panel.bringToFront();
+  const tabs = await panel.evaluate(async () => chrome.tabs.query({}));
+  const tabId = tabs.find((tab) => tab.url === page.url())!.id!;
+  await ui({ type: "TRACK_ITEMS", items: [{ url: page.url(), tabId }] });
+  const app = (await state()).applications[0];
+  const socket = new WebSocket(`ws://127.0.0.1:${(backend.address() as { port: number }).port}/v1/live`);
+  const messages: any[] = [];
+  socket.on("message", (data) => messages.push(JSON.parse(String(data))));
+  await new Promise<void>((resolve) => socket.on("open", () => (socket.send(JSON.stringify({ type: "auth", token })), resolve())));
+  try {
+    await expect.poll(() => messages.some((message) => message.type === "queue" && message.snapshot.applications.some((item: { id: string }) => item.id === app.id)), { timeout: 15_000 }).toBe(true);
+    const id = crypto.randomUUID();
+    socket.send(JSON.stringify({ type: "command", id, action: "details", applicationId: app.id,
+      data: JSON.stringify({ title: "Storage Engineer Graduate", postingUrl: "https://careers.contoso.example/search/5151515151" }) }));
+    await expect.poll(() => messages.find((message) => message.type === "result" && message.id === id), { timeout: 10_000 }).toBeTruthy();
+    expect(messages.find((message) => message.type === "result" && message.id === id)).toMatchObject({ ok: true });
+    const changed = (await state()).applications.find((item: { id: string }) => item.id === app.id)!;
+    expect(changed.title, "the title the command gave").toBe("Storage Engineer Graduate");
+    expect(changed.postingUrl).toBe("https://careers.contoso.example/search/5151515151");
+  } finally {
+    socket.close();
+    await page.close();
+  }
+});
+
 test("the command line fills a step and switches to its tab over the live line", async () => {
   const { default: WebSocket } = await import("ws");
   const page = await context.newPage();

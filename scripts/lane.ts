@@ -260,6 +260,29 @@ async function own() {
   console.log(`${name(app)}: ${result.detail || "done."}`);
 }
 
+// lane details <application> [--title "<job title>"] [--posting <https link>] [--company "<name>"]:
+// what the panel card's edit changes, for an application whose title or
+// posting link was taken wrongly (a sign-in page's). As in the panel, a
+// change clears its fit check and drafts, and a fill under way pauses.
+async function details() {
+  const flags: Record<string, string> = {};
+  const rest: string[] = [];
+  for (let at = 0; at < words.length; at++) {
+    const flag = /^--(title|posting|company)$/.exec(words[at]);
+    if (flag) {
+      if (words[at + 1] === undefined) throw new Error(`Give a value after ${words[at]}.`);
+      flags[flag[1]] = words[++at];
+    } else rest.push(words[at]);
+  }
+  if (!rest.length || !Object.keys(flags).length) throw new Error('Give the application and what changes: lane details <app> --title "Engineer" --posting https://…');
+  const app = find(await snapshot(), rest.join(" "));
+  const line = await connect();
+  const result = await line.send("details", app.id, JSON.stringify({ title: flags.title, postingUrl: flags.posting, company: flags.company }));
+  line.socket.close();
+  if (!result.ok) throw new Error(result.error || "It did not work.");
+  console.log(`${name(app)}: ${result.detail || "done."}`);
+}
+
 async function act(action: "fill" | "switch" | "abandon" | "refresh" | "submitted" | "unlock" | "next") {
   const app = find(await snapshot(), words.join(" "));
   const line = await connect();
@@ -821,6 +844,7 @@ const commands: Record<string, () => Promise<unknown>> = {
   submitted: () => act("submitted"),
   unlock: () => act("unlock"),
   own,
+  details,
   refresh: () => act("refresh"),
   reload,
   repair: () => repairCommands(repairContext()).open(),
@@ -857,6 +881,8 @@ if (!run) {
   abandon <application> stop applying: any fill stops, and it moves to Abandoned
   reload              the extension takes its newest build (not while anything is being filled)
   refresh <application> reload its page, as after a reload (not while it is being filled)
+  details <application> [--title "<title>"] [--posting <link>] [--company "<name>"]
+                      change its job title, posting link or employer, as the panel card's edit does
   ship [<application>…] [--reason repair|profile|page]
                       build, load it between fills (queued fills held back meanwhile), then refill each
                       one (sites in parallel); a second ship while one runs joins it
