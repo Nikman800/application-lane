@@ -21728,6 +21728,85 @@ test("a long Eightfold list that names its lit option takes a far option by a cl
   await expect(page.locator("#input-15"), "the long lit list took its far option by a click").toHaveValue("United States of America", { timeout: 45_000 });
 });
 
+// Eightfold's phone code list (inside its select's wrapper) is drawn again,
+// with the whole form, after the fill found its far option and before its
+// real click on it arrived: the click was matched against the list that had gone, read as the
+// applicant's, and the fill paused as the tab opened.
+test("an Eightfold list drawn again after its option is found takes the fill's click as the fill's, and the fill goes on", async () => {
+  await context.route(`${origin}/acme-redrawn-list`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><title>Acme application</title><main><h1>Acme</h1><form onsubmit="return false">
+        <div class="field"><label id="country_label" for="input-15"><span>Country</span></label>
+          <div class="select-module_select-wrapper__x" id="country" aria-owns="list-16">
+            <div class="select-module_select-dropdown-main-wrapper__x"><div class="select-module_select-input-group__x">
+              <input aria-controls="list-16" aria-expanded="false" aria-labelledby="country_label" aria-required="true" role="combobox" class="select-module_select-input__bO0s9" id="input-15" placeholder="Select" type="text">
+              <div class="input-module_action-wrapper__x"><button aria-hidden="true" tabindex="-1" type="button" class="arrow"></button></div>
+            </div></div>
+          </div></div>
+        <label for="email">Email</label><input id="email" name="email" type="email">
+      </form></main><script>
+        const wrapper = document.getElementById('country');
+        const input = document.getElementById('input-15');
+        const names = ['Afghanistan', 'Albania', 'Algeria'];
+        for (let i = 3; i < 240; i++) names.push('Country ' + i);
+        names.push('United Kingdom', 'United States of America', 'Uruguay', 'Vietnam', 'Zimbabwe');
+        const buttons = () => [...document.querySelectorAll('#list-16 button[role="option"]')];
+        const menu = () => '<ul id="list-16" role="listbox" style="max-height: 240px; overflow-y: auto">' +
+          names.map((name, i) => '<li role="presentation"><button type="button" tabindex="0" role="option" aria-selected="false" id="list-16-option-' + i + '" title="' + name + '">' + name + '</button></li>').join('') + '</ul>';
+        const close = () => { document.getElementById('dropdown-17')?.remove(); input.setAttribute('aria-expanded', 'false'); };
+        const choose = (button) => { input.value = button.title; close(); input.focus(); };
+        const wire = () => buttons().forEach((button, i) => {
+          button.addEventListener('click', (event) => { if (event.isTrusted) choose(button); });
+          button.addEventListener('keydown', (event) => {
+            if (event.key !== 'ArrowDown') return;
+            event.preventDefault();
+            // The menu is drawn again with each key; focus moves one on.
+            document.querySelector('#dropdown-17').innerHTML = menu();
+            wire();
+            setTimeout(() => { const next = buttons()[Math.min(i + 1, names.length - 1)]; input.setAttribute('aria-activedescendant', next.id); next.focus(); }, 300);
+          });
+        });
+        const open = () => {
+          if (input.getAttribute('aria-expanded') === 'true') return;
+          const overlay = document.createElement('div');
+          overlay.id = 'dropdown-17';
+          overlay.className = 'select-module_select-dropdown-overlay__x';
+          overlay.innerHTML = menu();
+          wrapper.querySelector('.select-module_select-dropdown-main-wrapper__x').append(overlay);
+          input.setAttribute('aria-expanded', 'true');
+          wire();
+          // The live form draws itself again (a new list in the same place,
+          // scrolled as it was) after the option was found and before the
+          // click lands: here, as the pointer comes over the list.
+          let redrawn = false;
+          overlay.addEventListener('mousemove', (event) => {
+            if (redrawn || !event.isTrusted) return;
+            redrawn = true;
+            const top = document.getElementById('list-16').scrollTop;
+            overlay.innerHTML = menu();
+            document.getElementById('list-16').scrollTop = top;
+            wire();
+          });
+        };
+        input.addEventListener('mousedown', open);
+        input.addEventListener('click', open);
+        wrapper.querySelector('.arrow').addEventListener('click', open);
+        input.addEventListener('keydown', (event) => {
+          if (event.key === 'ArrowDown') { event.preventDefault(); open(); setTimeout(() => { input.setAttribute('aria-activedescendant', buttons()[0].id); buttons()[0].focus(); }, 300); }
+        });
+        document.addEventListener('mousedown', (event) => { if (!wrapper.contains(event.target)) close(); });
+      </script>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${origin}/acme-redrawn-list`);
+  await panel.bringToFront();
+  await enqueue([page]);
+  await expect(page.locator("#input-15")).toHaveValue("United States of America", { timeout: 45_000 });
+  await expect(page.locator("#email"), "the fill went on past its own click on the redrawn list").toHaveValue(profile.email, { timeout: 15_000 });
+});
+
 // Microsoft's careers form: its Work Authorization section is not on the
 // page until the applicant picks a location (a list the profile cannot
 // answer: its places are not the applicant's). The fill that left the

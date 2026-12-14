@@ -613,8 +613,13 @@ export async function selectCustom(
                 const box = await optionBox(shown);
                 if (!box.width || !box.height) throw new Error("The dropdown did not highlight the option. Choose it manually.");
                 // Its list is drawn elsewhere on the page: the click there is
-                // this write's, not the applicant's.
-                cs.trustedWrite = shown.closest('[role="listbox"]') || shown.parentElement || element;
+                // this write's, not the applicant's. Held to the box's wrapper
+                // where that holds the list, as the keys are: Eightfold draws
+                // its list again between finding the option and the click
+                // arriving, and the click, matched against the list that
+                // had gone, paused the fill as the applicant's.
+                const kept = keysTo();
+                cs.trustedWrite = kept !== element ? kept : shown.closest('[role="listbox"]') || shown.parentElement || element;
                 await requestTrustedType(element, { applicationId: cs.applicationId, operation: cs.operation, documentId }, "", 0, keys.signal, allowed, false, 0, false,
                   { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) });
               } else throw new Error("The dropdown did not highlight the option. Choose it manually.");
