@@ -44,6 +44,9 @@ export const wakes = new Map<number, () => void>();
 // A date format the control shows: its placeholder, pattern, title or the
 // text it is described by ("DD/MM/YYYY", "yyyy-mm-dd", "JJ/MM/AAAA").
 export function dateFormatHint(element: Element): string | undefined {
+  // TikTok's month range picker shows and takes "2023-05", and says so
+  // nowhere: "08/2024" was typed into it.
+  if (element.closest(".throne-biz-date-range-picker-wrapper")) return "YYYY-MM";
   const own = ["placeholder", "pattern", "title", "aria-placeholder", "data-date-format"].map((name) => element.getAttribute(name) || "");
   const described = (element.getAttribute("aria-describedby") || "")
     .split(/\s+/)

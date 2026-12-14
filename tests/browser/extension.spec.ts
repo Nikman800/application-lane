@@ -8220,6 +8220,59 @@ test("ByteDance's careers form takes the tailored resume and its Work Authorizat
   await tiktokForm(bytedanceOrigin, "/en/resume/7714100000000000000/apply");
 });
 
+// ByteDance's form comes filled from the account's own profile: an old
+// "+91" number and two internship cards. The phone's code and number sit
+// under one "Mobile" title, a card's dates under one "Start & end date", and
+// every card's Company name had no row of its own: all read as twins of
+// each other and were kept, the old phone and jobs with them.
+test("ByteDance's Mobile code and number, date ranges and experience cards are told apart, and the account's old phone and job are corrected", async () => {
+  test.setTimeout(120000);
+  const work = [
+    { organization: "Acme", title: "Software Engineer Intern", location: "Tucson, AZ", details: "Built services.", startDate: "2024-05", endDate: "2024-08" },
+  ];
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, phone: "6025550101", phoneCountryCode: "+1", country: "United States", work } });
+  const section = (title: string, body: string) =>
+    `<div class="applyFormModuleWrapper__2JZaE"><div class="applyFormModuleWrapper-left"><div class="applyFormModuleWrapper-title"><p class="applyFormModuleWrapper-text sofiaBold">${title}</p></div></div><div class="applyFormModuleWrapper-right">${body}</div></div>`;
+  const item = (name: string, label: string, control: string) =>
+    `<div data-form-field-id="${name}" data-form-field-name="${name}" data-form-field-i18n-name="${label}" id="formily-item-${name}" class="ud-formily-item ud-formily-item-layout-vertical ud-formily-item-size-large"><div class="ud-formily-item-label"><div class="ud-formily-item-label-content"><span><label>${label}</label><span class="ud-formily-item-asterisk">*</span></span></div><span class="ud-formily-item-colon"></span></div><div class="ud-formily-item-control"><div class="ud-formily-item-control-content"><div class="ud-formily-item-control-content-component">${control}</div></div></div></div>`;
+  const text = (name: string, value: string) =>
+    `<div class="ud__input ud__input--size-lg"><label class="ud__input-input-wrap"><div class="ud__input-input__placeholder__wrapper"><input class="ud__native-input" data-form-field-id="${name}" data-form-field-name="${name}" value="${value}"></div></label></div>`;
+  const range = (from: string, to: string) =>
+    `<div class="throne-biz-date-range-picker-wrapper"><div class="throne-biz-date-range-picker-input throne-biz-date-range-picker-hasValue">${text("start", from).replace(' data-form-field-id="start" data-form-field-name="start"', "")}${text("end", to).replace(' data-form-field-id="end" data-form-field-name="end"', "")}</div></div>`;
+  const card = (company: string, title: string, from: string, to: string) =>
+    `<div class="apply-form-array-card__3QF2H"><div class="apply-form-array-card-content__eZqzM"><div class="register-form-group-wrapper">${item("company", "Company name", text("company", company))}${item("title", "Title", text("title", title))}${item("start_end_time", "Start &amp; end date", range(from, to))}</div></div></div>`;
+  const mobile = `<span class="ud__input-group ud__input-group--size-md ud__input-group--compact"><div class="ud__select"><div class="ud__select__selector ud__select__selector-lg ud__select__selector-not-empty"><div class="ud__select__selector__content"><div class="ud__select__selector__selectItem">+91</div><div class="ud__select__selector__search"><input class="ud__select__selector__search__input ud__native-input" role="combobox" autocomplete="off" type="search"></div></div></div></div>${text("mobile", "9000000000")}</span>`;
+  await context.route(`${bytedanceOrigin}/**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><html><head><title>Apply</title></head><body><div class="resumeEditForm saasResumeEditForm"><div class="resumeEditForm-wrapper"><form autocomplete="off">
+        ${section("Basic Information", item("mobile", "Mobile", mobile))}
+        ${section("Internship Experience", `<div id="formily-item-internship_list" class="ud-formily-item"><div class="ud-formily-item-control"><div class="ud-formily-item-control-content"><div class="ud-formily-item-control-content-component">${card("Acme", "SWE Intern", "2024-05", "2024-07")}${card("Old Club", "Officer", "2019-08", "2020-05")}</div></div></div></div>`)}
+      </form></div></div></body></html>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${bytedanceOrigin}/en/resume/7714100000000000001/apply`);
+  await panel.bringToFront();
+  const before = (await content(page, { type: "INSPECT" })).data.fields as { label: string; section: string; index: number }[];
+  expect(before.map((field) => [field.label, field.section, field.index])).toEqual([
+    ["Mobile country code", "", 0],
+    ["Mobile", "", 0],
+    ["Company name", "Internship Experience", 0],
+    ["Title", "Internship Experience", 0],
+    ["Start date", "Internship Experience", 0],
+    ["End date", "Internship Experience", 0],
+    ["Company name", "Internship Experience", 1],
+    ["Title", "Internship Experience", 1],
+    ["Start date", "Internship Experience", 1],
+    ["End date", "Internship Experience", 1],
+  ]);
+  await enqueue([page]);
+  await expect(page.locator('input[data-form-field-name="mobile"]')).toHaveValue(/6025550101|602.?555.?0101/, { timeout: 45_000 });
+  await expect(page.locator('input[data-form-field-name="title"]').first()).toHaveValue("Software Engineer Intern");
+  await expect(page.locator(".throne-biz-date-range-picker-input input").nth(1)).toHaveValue("2024-08");
+});
+
 // Apple's Add Resume step shows the résumé saved on the candidate's
 // profile (a preview with "Uploaded: <date>" and a Remove button) and no
 // file input until Remove is pressed; the fill found no field and left a
@@ -27024,6 +27077,36 @@ test("a Phenom resume input hidden beside its Upload resume button is the resume
   await expect.poll(() => page.locator('input[type="file"]').evaluate((input) => (input as HTMLInputElement).files?.length), { timeout: 45_000 }).toBe(1);
   const observation = (await content(page, { type: "INSPECT" })).data;
   expect(observation.fields.filter((field: { kind: string }) => field.kind === "file")).toHaveLength(1);
+  expect(await page.evaluate(() => (window as any).submissions)).toBe(0);
+});
+
+// Phenom's Work & Education step (react-jsonschema-form): each job is a
+// fieldset id="experienceData[n]" in the "Work experience :" list. Every job
+// read as row 0, so each Location was a twin of the others and all three
+// required Locations were left empty.
+test("Phenom job rows numbered experienceData[n] are rows of their own, and each Location gets its job's place", async () => {
+  const work = [
+    { organization: "Acme", title: "Software Engineer", location: "Tucson, AZ", details: "Built services.", startDate: "2025-05", endDate: "" },
+    { organization: "Contoso", title: "Data Analyst", location: "Boston, MA", details: "Analysed data.", startDate: "2023-06", endDate: "2023-09" },
+  ];
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, work } });
+  await context.route(`${phenomOrigin}/**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><meta charset="utf-8"><title>Apply | Data Analyst</title><main><h1>Data Analyst</h1>
+      <form class="rjsf" novalidate><div class="row form-group field field-array   custom-object we"><fieldset class="field field-array field-array-of-object" id="experienceData"><legend id="experienceData__title" role="heading">Work experience :</legend><div role="heading" aria-level="2" class="field-description">Work experience :</div><div class="row array-item-list no-gutters array-item"><div class="col-11 col-xs-11 col-md-12"><div class="form-group field field-object"><fieldset id="experienceData[0]"><div class="row form-group field field-string   foo"><label class="col-12 col-sm-12 col-md-5 control-label" for="experienceData[0].title" id="experienceData[0].title-label">Job Title<span class="required" aria-hidden="true">*</span></label><div class="col-12 col-sm-12 col-md-7"><input aria-label="Job Title" class="form-control" required="" autocomplete="off" name="empJobTitle" id="experienceData[0].title" label="Job Title" type="text" aria-required="true" value="Software Engineer"></div></div><div class="row form-group field field-string   foo"><label class="col-12 col-sm-12 col-md-5 control-label" for="experienceData[0].companyName" id="experienceData[0].companyName-label">Company<span class="required" aria-hidden="true">*</span></label><div class="col-12 col-sm-12 col-md-7"><input aria-label="Company" class="form-control" required="" autocomplete="off" name="companyName" id="experienceData[0].companyName" label="Company" type="text" aria-required="true" value="Acme"></div></div><div class="row form-group field field-string   foo"><label class="col-12 col-sm-12 col-md-5 control-label" for="experienceData[0].location" id="experienceData[0].location-label">Location<span class="required" aria-hidden="true">*</span></label><div class="col-12 col-sm-12 col-md-7"><input aria-label="Location" class="form-control" required="" autocomplete="off" name="location" id="experienceData[0].location" label="Location" type="text" aria-required="true"></div></div></fieldset></div></div></div><div class="row array-item-list no-gutters array-item"><div class="col-11 col-xs-11 col-md-12"><div class="form-group field field-object"><fieldset id="experienceData[1]"><div class="row form-group field field-string   foo"><label class="col-12 col-sm-12 col-md-5 control-label" for="experienceData[1].title" id="experienceData[1].title-label">Job Title<span class="required" aria-hidden="true">*</span></label><div class="col-12 col-sm-12 col-md-7"><input aria-label="Job Title" class="form-control" required="" autocomplete="off" name="empJobTitle" id="experienceData[1].title" label="Job Title" type="text" aria-required="true" value="Data Analyst"></div></div><div class="row form-group field field-string   foo"><label class="col-12 col-sm-12 col-md-5 control-label" for="experienceData[1].companyName" id="experienceData[1].companyName-label">Company<span class="required" aria-hidden="true">*</span></label><div class="col-12 col-sm-12 col-md-7"><input aria-label="Company" class="form-control" required="" autocomplete="off" name="companyName" id="experienceData[1].companyName" label="Company" type="text" aria-required="true" value="Contoso"></div></div><div class="row form-group field field-string   foo"><label class="col-12 col-sm-12 col-md-5 control-label" for="experienceData[1].location" id="experienceData[1].location-label">Location<span class="required" aria-hidden="true">*</span></label><div class="col-12 col-sm-12 col-md-7"><input aria-label="Location" class="form-control" required="" autocomplete="off" name="location" id="experienceData[1].location" label="Location" type="text" aria-required="true"></div></div></fieldset></div></div></div></fieldset></div><button type="submit">Next</button></form></main>
+      <script>window.submissions=0;document.querySelector("form").onsubmit=e=>{e.preventDefault();window.submissions++}</script>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${phenomOrigin}/us/en/apply?jobSeqNo=FABUS1234EXTERNALENUS&step=2&stepname=workAndEducation`);
+  await panel.bringToFront();
+  await enqueue([page]);
+  await expect(page.locator('[id="experienceData[0].location"]')).toHaveValue("Tucson, AZ", { timeout: 45_000 });
+  await expect(page.locator('[id="experienceData[1].location"]')).toHaveValue("Boston, MA");
+  const observation = (await content(page, { type: "INSPECT" })).data;
+  expect(observation.fields.filter((field: { label: string }) => field.label === "Location").map((field: { section: string; index: number }) => [field.section, field.index]))
+    .toEqual([["Work experience", 0], ["Work experience", 1]]);
   expect(await page.evaluate(() => (window as any).submissions)).toBe(0);
 });
 

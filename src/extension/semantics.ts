@@ -288,9 +288,34 @@ export function proficiencyGauge(element: Element): { skill: string; option: str
   return /^[1-5]\b/.test(option) ? { skill, option } : undefined;
 }
 
+// TikTok's form platform (ud-formily) titles an item once over two boxes:
+// "Mobile" over its dial-code list and the number, "Start & end date" over a
+// range picker's two inputs. Both read as "Unlabelled field", twins of each
+// other, and the account's old phone and dates were kept.
+function formilyPart(element: Control): string | undefined {
+  const item = element.closest(".ud-formily-item");
+  if (!item) return;
+  const title = cleanLabel(item.querySelector(":scope > .ud-formily-item-label")?.textContent || "").replace(/\*$/, "").trim();
+  if (!title) return;
+  const range = element.closest(".throne-biz-date-range-picker-wrapper");
+  if (range) {
+    const inputs = [...range.querySelectorAll("input")];
+    const at = inputs.indexOf(element as HTMLInputElement);
+    if (inputs.length === 2 && at >= 0) return at === 0 ? "Start date" : "End date";
+    return;
+  }
+  const group = element.closest(".ud__input-group");
+  if (group && /^(mobile|phone|phone number|mobile number|telephone)$/i.test(title)) {
+    if (element.closest(".ud__select") && group.querySelector(".ud__input input")) return `${title} country code`;
+    if (element.closest(".ud__input") && group.querySelector(".ud__select")) return title;
+  }
+}
+
 export function fieldLabel(element: Control): string {
   const gauge = proficiencyGauge(element);
   if (gauge) return gauge.skill;
+  const formily = formilyPart(element);
+  if (formily) return formily;
   if (isToggleChoice(element))
     return cleanLabel(toggleTitle(toggleQuestion(element)) || element.parentElement!.getAttribute("aria-label") || "") || "Unlabelled field";
   if (
@@ -1365,6 +1390,28 @@ function pageSectionFor(element: Control): {
       section: cleanLabel(supportGroup.getAttribute("aria-label") || "").slice(0, 500),
       index: Math.max(0, [...supportGroup.querySelectorAll('li[role="listitem"]')].indexOf(supportRow)),
     };
+  // TikTok's form platform: a module titled "Internship Experience", "Work
+  // Experience" or "Education" holds one card per entry. Without them, every
+  // card's Company name was the same field, and none was corrected.
+  const card = element.closest('[class*="apply-form-array-card__"]');
+  const module = card?.closest('[class*="applyFormModuleWrapper__"]');
+  const moduleTitle = cleanLabel(module?.querySelector(".applyFormModuleWrapper-text")?.textContent || "");
+  if (card && module && moduleTitle)
+    return {
+      section: moduleTitle.slice(0, 500),
+      index: Math.max(0, [...module.querySelectorAll('[class*="apply-form-array-card__"]')].indexOf(card)),
+    };
+  // react-jsonschema-form lists (Phenom's apply steps): each entry is a
+  // fieldset id="experienceData[1]" in the list's fieldset, whose legend
+  // names it ("Work experience :"). Every job was row 0, and each Location
+  // was held back as a twin of the others.
+  for (let entry = element.closest("fieldset[id]"); entry; entry = entry.parentElement?.closest("fieldset[id]") || null) {
+    const numbered = entry.id.match(/^(.+)\[(\d{1,3})\]$/);
+    const list = numbered && entry.parentElement?.closest("fieldset.field-array");
+    if (!numbered || !list || list.id !== numbered[1]) continue;
+    const legend = cleanLabel(list.querySelector(":scope > legend")?.textContent || "").replace(/\s*:\s*$/, "");
+    return { section: (legend || numbered[1]).slice(0, 500), index: Number(numbered[2]) };
+  }
   // Jobvite's prescreen questions are elements of jv-form-field children.
   const jobvite = element.closest(".jv-prescreen-element");
   const jobviteRow = jobvite && jobvitePrescreenRow(jobvite, element);
