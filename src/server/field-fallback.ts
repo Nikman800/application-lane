@@ -202,6 +202,34 @@ export type FieldFallbackWriter = (
   signal: AbortSignal,
 ) => Promise<FieldFallbackResult>;
 
+const postingIdLabel = /\b(job|requisition|req|posting|position|vacancy)\s*(id|number|no\.?|#|code)\b/i;
+export function postingIdDrafts(fields: Field[], description: string): FieldFallbackDraft[] {
+  const drafts: FieldFallbackDraft[] = [];
+  for (const field of fields) {
+    if (!field.options.length || !postingIdLabel.test(`${field.question || ""} ${field.label}`)) continue;
+    const named = field.options.filter((option) => {
+      const id = option.trim();
+      if (!/^[\w-]{2,30}$/.test(id)) return false;
+      const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return new RegExp(`\\b(job|requisition|req|posting|position|vacancy)\\s*(id|number|no\\.?|#|code)\\s*[:#]?\\s*${escaped}(?![\\w-])`, "i").test(description);
+    });
+    if (named.length !== 1) continue;
+    drafts.push({
+      fieldId: field.id,
+      label: field.label,
+      ...(field.question ? { question: field.question } : {}),
+      section: field.section,
+      kind: field.kind,
+      required: field.required,
+      options: field.options,
+      reason: "Normal fill left this structured field empty.",
+      value: named[0],
+      source: `The job posting: ${description.match(new RegExp(`(job|requisition|req|posting|position|vacancy)\\s*(id|number|no\\.?|#|code)\\s*[:#]?\\s*${named[0].trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i"))?.[0] || named[0]}`,
+    });
+  }
+  return drafts;
+}
+
 export async function writeFieldFallback(
   config: Config,
   request: GenerationRequest,
@@ -217,6 +245,19 @@ export async function writeFieldFallback(
     .filter(
       (field) => !request.questionIds || request.questionIds.includes(field.id),
     );
+  // A question about the posting itself ("Please select the correct Job ID
+  // found at the top of this job posting.", an applytojob form) is answered
+  // by the posting, not the profile: the one option the posting names as its
+  // ID ("Job ID: 10097").
+  const fromPosting = postingIdDrafts(fields, request.description);
+  if (fromPosting.length) {
+    const answered = new Set(fromPosting.map((draft) => draft.fieldId));
+    const rest = fields.filter((field) => !answered.has(field.id));
+    const others = rest.length
+      ? await writeFieldFallback(config, { ...request, questionIds: rest.map((field) => field.id) }, profile, signal)
+      : { drafts: [], warnings: [] };
+    return { drafts: [...fromPosting, ...others.drafts], warnings: others.warnings };
+  }
   if (!fields.length) return { drafts: [], warnings: [] };
   if (fields.length > 8) {
     const drafts: FieldFallbackDraft[] = [];

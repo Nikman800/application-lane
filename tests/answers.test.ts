@@ -1371,6 +1371,45 @@ test("structured fallback includes unresolved profile fields but never prose, se
   );
 });
 
+test("a question about the posting's Job ID is answered from the posting, without an AI request", async (t) => {
+  // An applytojob form: "Please select the correct Job ID found at the top of
+  // this job posting.", its options IDs, the posting reading "Job ID: 10097".
+  let calls = 0;
+  const server = createServer(async (req, res) => {
+    calls++;
+    for await (const _chunk of req) void _chunk;
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ suggestions: [{ fieldId: "q1", skip: "Job ID appears only in the posting." }] }) } }] }));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const config = configSchema.parse({
+    postingLookup: false,
+    token: "fallback-token-".repeat(4),
+    model: "fallback-fixture",
+    endpoint: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`,
+  });
+  const list = field("Please select the correct Job ID found at the top of this job posting.", { id: "jobid", kind: "select", options: ["09995", "12549", "10097", "12459"] });
+  const result = await writeFieldFallback(
+    config,
+    { ...request([list]), description: "Software Engineer\nJob ID: 10097\nDate Posted: December 2, 2026", purpose: "field-fallback", fallbackReasons: [{ fieldId: "jobid", reason: "Normal fill could not match this field." }] },
+    profile,
+    new AbortController().signal,
+  );
+  assert.equal(result.drafts[0]?.value, "10097", "the posting's Job ID is chosen");
+  assert.match(result.drafts[0]?.source || "", /Job ID: 10097/);
+  assert.equal(calls, 0);
+  // A posting that names none of the options leaves it to the model.
+  const unnamed = await writeFieldFallback(
+    config,
+    { ...request([list]), description: "Software Engineer", purpose: "field-fallback", fallbackReasons: [{ fieldId: "jobid", reason: "Normal fill could not match this field." }] },
+    profile,
+    new AbortController().signal,
+  );
+  assert.equal(unnamed.drafts[0]?.value, "");
+});
+
 test("a preferred-name checkbox is handled locally without sending an AI request", async (t) => {
   // The model cites the first name; Workday then shows the preferred-name
   // boxes.
