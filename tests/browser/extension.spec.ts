@@ -8281,6 +8281,55 @@ test("ByteDance's Mobile code and number, date ranges and experience cards are t
   await expect(page.locator(".throne-biz-date-range-picker-input input").nth(4)).toHaveValue("2021-10");
 });
 
+// ByteDance's form comes with the account's old "+91" in the Mobile code
+// list: a UD select whose search box is editable, its list drawn hidden at
+// the end of the page (each item carrying the code in a text attribute,
+// "+1 （United States of America）"). No rule opened it, the generic search
+// found no box to type in, and the code stayed +91 beside a US number.
+test("ByteDance's Mobile code list is reopened and takes the saved country code", async () => {
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, phone: "6025550101", phoneCountryCode: "+1", country: "United States" } });
+  const codes = [["+86", "Chinese Mainland"], ["+853", "Macao, China"], ["+33", "France"], ["+49", "Germany"], ["+91", "India"], ["+1", "United States of America"], ["+81", "Japan"], ["+971", "United Arab Emirates"], ["+353", "Ireland"]];
+  const item = (code: string, name: string) =>
+    `<div><div class="ud__select__list__item${code === "+91" ? " ud__select__list__item-selected ud__select__list__item-active" : ""}" text="${code}"><div class="ud__select__list__item__content ud__textOverflow u1pxylti uack55o u1f3wrh8 uxkbsdt" style="-webkit-line-clamp: none;"><span><span>${code} （${name}）</span></span></div><div class="ud__select__list__item__check"></div></div></div>`;
+  const dropdown = (id: string, items: string) =>
+    `<div style="position: absolute; top: 0px; left: 0px; width: 100%;"><div><div id="${id}" class="ud__select__dropdown ud__select__dropdown-placement-bottomLeft  ud__select__dropdown-hidden" style="min-width: 160px; width: 240px; left: -328px; top: -508px;"><div><div class="ud__select__list"><div class="ud__select__list__menu"><div class="rc-virtual-list" style="position: relative;"><div class="rc-virtual-list-holder" style="max-height: 240px; overflow-y: auto; overflow-anchor: none;"><div><div class="rc-virtual-list-holder-inner" style="display: flex; flex-direction: column;">${items}</div></div></div></div></div></div></div></div></div></div>`;
+  await context.route(`${bytedanceOrigin}/**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><html><head><title>Apply</title></head><body><div class="resumeEditForm saasResumeEditForm"><div class="resumeEditForm-wrapper"><form autocomplete="off">
+        <div class="applyFormModuleWrapper__2JZaE"><div class="applyFormModuleWrapper-left"><div class="applyFormModuleWrapper-title"><p class="applyFormModuleWrapper-text sofiaBold">Basic Information</p></div><p class="applyFormModuleWrapper-desc">Please add basic information.</p></div><div class="applyFormModuleWrapper-right"><div class="register-form-group-wrapper">
+        <div data-form-field-id="mobile" data-form-field-name="mobile" data-form-field-i18n-name="Mobile" id="formily-item-mobile" class="ud-formily-item ud-formily-item-layout-vertical ud-formily-item-size-large ud-formily-item-feedback-layout-loose ud-formily-item-label-align-left ud-formily-item-control-align-left"><div class="ud-formily-item-label"><div class="ud-formily-item-label-content"><span><label>Mobile</label><span class="ud-formily-item-asterisk">*</span></span></div><span class="ud-formily-item-colon"></span></div><div class="ud-formily-item-control"><div class="ud-formily-item-control-content"><div class="ud-formily-item-control-content-component"><span class="ud__input-group ud__input-group--size-md ud__input-group--compact wrapper__2CpjT"><div class="ud__select select__34KeN"><div class="ud__select__selector ud__select__selector-lg ud__select__selector-border-normal ud__select__selector-not-empty"><div class="ud__select__selector__content"><div class="ud__select__selector__selectItem ud__textOverflow u1pxylti uack55o u1f3wrh8 uxkbsdt" style="-webkit-line-clamp: none;">+91</div><div class="ud__select__selector__search"><input class="ud__select__selector__search__input ud__native-input" role="combobox" autocomplete="off" type="search" style=""></div></div><div class="ud__select__selector__arrow"><span class="universe-icon"></span></div></div></div><div class="ud__input ud__input--size-lg"><label class="ud__input-input-wrap"><div class="ud__input-input__placeholder__wrapper u16gdikw u1j001gk u1kas33f uj2bo7u uhr53wp"><input class="ud__native-input" options="" data-form-field-id="mobile" data-form-field-name="mobile" data-form-field-i18n-name="Mobile" bordered="normal" style="" value="9876500000"></div></label></div></span></div></div></div></div>
+        </div></div></div>
+      </form></div></div>
+      ${dropdown("other", `<div><div class="ud__select__list__item" text="Yes"><div class="ud__select__list__item__content"><span><span>Yes</span></span></div></div></div>`)}
+      ${dropdown("codes", codes.map(([code, name]) => item(code, name)).join(""))}
+      <script>
+        window.picked = [];
+        const menu = document.getElementById("codes");
+        const selector = document.querySelector("#formily-item-mobile .ud__select__selector");
+        const input = selector.querySelector("input");
+        selector.addEventListener("click", () => { input.focus(); menu.classList.toggle("ud__select__dropdown-hidden"); });
+        menu.addEventListener("click", (event) => {
+          const option = event.target.closest(".ud__select__list__item");
+          if (!option) return;
+          const code = option.getAttribute("text");
+          window.picked.push(code);
+          selector.querySelector(".ud__select__selector__selectItem").textContent = code;
+          menu.querySelectorAll(".ud__select__list__item").forEach((node) => node.classList.toggle("ud__select__list__item-selected", node === option));
+          menu.classList.add("ud__select__dropdown-hidden");
+        });
+      </script></body></html>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${bytedanceOrigin}/en/resume/7714100000000000003/apply`);
+  await enqueue([page]);
+  await expect(page.locator("#formily-item-mobile .ud__select__selector__selectItem"), "the Mobile code is the saved one").toHaveText("+1", { timeout: 45_000 });
+  await expect(page.locator('input[data-form-field-name="mobile"]')).toHaveValue(/6025550101|602.?555.?0101/);
+  expect(await page.evaluate(() => (window as any).picked)).toEqual(["+1"]);
+  await page.close();
+});
+
 // ByteDance's careers form lists work, internships and schools as cards,
 // each list with its own Add button, and draws no card until it is pressed:
 // the fill added none, so its jobs and second school were left out, and its

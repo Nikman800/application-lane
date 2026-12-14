@@ -87,6 +87,29 @@
       ]
     ],
     [
+      "phone_country_code",
+      [
+        {
+          "path": [
+            "//*[@id='formily-item-mobile']//*[contains(concat(' ',normalize-space(@class),' '),' ud__select ')]//input[contains(@class,'ud__select__selector__search__input')]"
+          ],
+          "actions": [
+            {
+              "method": "click",
+              "condition": "%INPUTPATH%/ancestor::*[contains(concat(' ',normalize-space(@class),' '),' ud__select__selector ')][1][not(.//*[contains(concat(' ',normalize-space(@class),' '),' ud__select__selector__selectItem ')][normalize-space(.)='%VALUE%'])]"
+            },
+            {
+              "path": "(//*[contains(concat(' ',normalize-space(@class),' '),' ud__select__dropdown ')][not(contains(@class,'-hidden'))][not(contains(@style,'display: none'))][not(contains(@class,'-leave'))])[last()]//*[contains(concat(' ',normalize-space(@class),' '),' ud__select__list__item ')][not(contains(@class,'ud__select__list__item-disabled'))][@text='%VALUE%']",
+              "method": "click",
+              "time": 3000,
+              "pickRequired": true,
+              "condition": "%INPUTPATH%/ancestor::*[contains(concat(' ',normalize-space(@class),' '),' ud__select__selector ')][1][not(.//*[contains(concat(' ',normalize-space(@class),' '),' ud__select__selector__selectItem ')][normalize-space(.)='%VALUE%'])]"
+            }
+          ]
+        }
+      ]
+    ],
+    [
       "work_auth",
       [
         {
