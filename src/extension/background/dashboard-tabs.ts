@@ -1,6 +1,6 @@
 // Part of the extension's service worker (background.ts): the dashboard tab
 // opened again where it was after the extension reloads (dashboard-reopen.ts).
-import { dashboardTabs, tabsToReopen, type DashboardNote } from "../dashboard-reopen";
+import { dashboardTabs, reopenActive, tabsToReopen, type DashboardNote } from "../dashboard-reopen";
 
 const key = "dashboardTabs";
 const dashboardURL = () => chrome.runtime.getURL("dashboard.html");
@@ -32,7 +32,10 @@ export async function noteDashboardsNow() {
 async function reopen() {
   const note = (await chrome.storage.local.get(key))[key] as DashboardNote | undefined;
   const open = await openDashboards();
-  const windows = new Set((await chrome.windows.getAll({ windowTypes: ["normal"] })).map((window) => window.id));
+  const all = await chrome.windows.getAll({ windowTypes: ["normal"] });
+  const windows = new Set(all.map((window) => window.id));
+  // Chrome in front or not: a reload never brings it forward (reopenActive).
+  const chromeFocused = all.some((window) => window.focused);
   const groups = new Set((await chrome.tabGroups.query({}).catch(() => [])).map((group) => group.id));
   for (const tab of tabsToReopen(note, open.length, Date.now())) {
     // A window closed since opens the dashboard in the one in front.
@@ -40,7 +43,7 @@ async function reopen() {
     const created = await chrome.tabs.create({
       url: `${dashboardURL()}${tab.hash ? `#${tab.hash}` : ""}`,
       ...(windowId !== undefined ? { windowId, index: tab.index } : {}),
-      active: tab.active,
+      active: reopenActive(tab, chromeFocused),
       pinned: tab.pinned,
     });
     if (windowId !== undefined && tab.groupId >= 0 && groups.has(tab.groupId) && created.id !== undefined)

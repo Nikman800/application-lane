@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dashboardTabs, noteLifetimeMs, tabsToReopen } from "../src/extension/dashboard-reopen";
+import { dashboardTabs, noteLifetimeMs, tabsToReopen, reopenActive } from "../src/extension/dashboard-reopen";
 
 const base = "chrome-extension://abc/dashboard.html";
 const tab = (url: string, over = {}) => ({ windowId: 1, index: 0, url, active: false, pinned: false, groupId: -1, ...over });
@@ -24,4 +24,12 @@ test("a reload opens the noted tabs not already open, and an old note opens none
   assert.deepEqual(tabsToReopen(note, 2, now), []);
   assert.deepEqual(tabsToReopen({ ...note, savedAt: now - noteLifetimeMs - 1 }, 0, now), []);
   assert.deepEqual(tabsToReopen(undefined, 0, now), []);
+});
+
+// Reopened as the shown tab in a window that was not in front, the dashboard
+// raised Chrome over the program the applicant was using, at every reload.
+test("a reload shows the reopened dashboard tab only while Chrome is in front", () => {
+  assert.equal(reopenActive({ active: true }, false), false, "a reload while another program is in front opens the dashboard without bringing Chrome forward");
+  assert.equal(reopenActive({ active: true }, true), true);
+  assert.equal(reopenActive({ active: false }, true), false);
 });

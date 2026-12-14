@@ -41,3 +41,11 @@ export function tabsToReopen(note: DashboardNote | undefined, openDashboards: nu
   if (!note || now - note.savedAt > noteLifetimeMs || openDashboards >= note.tabs.length) return [];
   return note.tabs.slice(openDashboards).slice(0, 5);
 }
+// Whether a reopened dashboard tab is made the shown tab of its window. Only
+// when Chrome is already in front: making a tab active in a window that is
+// not raised that window over what the applicant was doing in another program
+// at every reload (the applicant, 2026-12-14). Otherwise it opens quietly
+// beside the others.
+export function reopenActive(tab: Pick<DashboardTab, "active">, chromeFocused: boolean): boolean {
+  return tab.active && chromeFocused;
+}
