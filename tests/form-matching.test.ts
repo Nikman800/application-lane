@@ -1544,6 +1544,18 @@ test("a US work authorization status list gets the applicant's saved status", ()
   assert.deepEqual(proposals([question], status("visa")), []);
 });
 
+// One employer's iCIMS source list has no Other of any kind: "Other Event"
+// is an event. The applicant's choice: its Job Board, named in the box beside.
+test("a source list with no Other takes Job Board, and the box beside it names Application Lane", () => {
+  const options = ["Advertisement", "Career Fair", "Company Website", "Conference/Professional Organization", "Contacted by Contoso Recruiter", "Employee Referral", "Job Board", "Other Event", "Social Media"];
+  const list = field("How did you hear about us?", { kind: "select", options });
+  const p = profileSchema.parse({ ...profile, referralSource: [] });
+  assert.equal(proposals([list], p)[0]?.value, "Job Board", "the list's Job Board, not its Other Event");
+  const chosen = { ...list, value: "Job Board" };
+  const specify = field("Please specify", { kind: "text" });
+  assert.equal(proposals([chosen, specify], p).find((item) => item.fieldId === specify.id)?.value, "Application Lane");
+});
+
 // One employer's Greenhouse export-control questions, as combo boxes whose
 // options load when opened.
 test("export-control citizenship questions are answered from the saved citizenships and US status", () => {

@@ -2892,6 +2892,7 @@ function techStackBox(field: Field, fields: Field[], profile: Profile): Answer |
 // ("Where you hear about jobs" in the profile), else Application Lane, which
 // a list names under its Other, with the name in the box beside it.
 export const HEARD_DEFAULT = "Application Lane";
+const jobBoards = ["Job Board", "Job Boards", "Online Job Board", "Internet Job Board", "Job Board/Website"];
 const hearQuestion = /\bhow did you (first )?(hear|learn|find out|come to know) (about|of)\b|\bhow you (first )?(heard|learned|found out|came to know) (about|of)\b|\bwhere did you (first )?(hear|learn|find out|see|find)\b|\bhow did you (find|discover|come across)\b|^(source|referral source|recruitment source|candidate source|application source|how did you hear)$/;
 export function heardSources(profile: Profile): string[] {
   const people = new Set((profile.references || []).map((reference) => normalize(reference.name || "")).filter(Boolean));
@@ -2912,7 +2913,11 @@ function hearAbout(field: Field, profile: Profile): Answer | "leave" | undefined
     "Other Job Board", "Other Job Site", "Other Website",
     // iCIMS lists each source under its heading, with no plain Other: "Job
     // Board - Other", "Social Networking - Other" (one employer's).
-    "Job Board - Other", "Job Board – Other", "Job Boards - Other", "Online Job Board - Other"];
+    "Job Board - Other", "Job Board – Other", "Job Boards - Other", "Online Job Board - Other",
+    // A list with no Other of any kind (one employer's iCIMS: Advertisement,
+    // Career Fair, …, Job Board, Other Event, Social Media): its Job Board,
+    // the applicant's choice, with the name in the box beside it.
+    ...jobBoards];
   // One box of a "select all that apply" list: the applicant's source, or Other.
   if (field.kind === "checkbox" && field.question) {
     const option = normalize(field.label.startsWith(field.question) ? field.label.slice(field.question.length) : field.label);
@@ -3018,7 +3023,8 @@ function hearAboutSpecify(field: Field, fields: Field[], profile: Profile): stri
   const at = fields.indexOf(field);
   const before = fields.slice(Math.max(0, at - 3), at).reverse().find((other) => hearQuestion.test(normalize(other.question || other.label)));
   // Its Other, however the list words it ("Job Board - Other", "Other Job Board").
-  if (!before || !/\bothers?\b/i.test((before.value || "").trim())) return undefined;
   const sources = heardSources(profile);
+  const board = sources.includes(HEARD_DEFAULT) && jobBoards.some((name) => normalize(name) === normalize(before?.value || ""));
+  if (!before || !(/\bothers?\b/i.test((before.value || "").trim()) || board)) return undefined;
   return sources.includes(HEARD_DEFAULT) ? HEARD_DEFAULT : sources[0];
 }
