@@ -1483,6 +1483,13 @@ test("an abbreviation inside a question does not cut it, and Yes or No reach a s
   assert.equal(asked("Yes", "Are you legally authorized to work in the United States?", ["Yes, I am a U.S. citizen", "No"]), undefined);
   assert.equal(asked("Yes", "Are you legally authorized to work in the United States?", ["Yes, with sponsorship", "No"]), undefined);
   assert.equal(asked("Yes", "Will you now or in the future require visa sponsorship?", ["Yes, I will require sponsorship", "No"]), "Yes, I will require sponsorship");
+  // A Rippling list words its options with "need ... sponsorship" for a
+  // question that asks "require ... to sponsor".
+  const rippling = ["Yes, I will need sponsorship either now or in the future", "No , I will not need sponsorship either now or in the future"];
+  const sponsorQuestion = "Will you now or at any point in the future require Acme to sponsor an employment-based visa to begin or maintain your employment in the United States?";
+  assert.equal(asked("No", sponsorQuestion, rippling), rippling[1]);
+  assert.equal(asked("Yes", sponsorQuestion, rippling), rippling[0]);
+  assert.equal(asked("Yes", "Are you legally authorized to work in the United States?", ["Yes, but I will need sponsorship", "No"]), undefined);
   // Two "Yes…" options are two answers: neither is chosen. (Ones that add a
   // claim, a citizen or a visa, are not a bare Yes at all.)
   assert.equal(pick("Yes", ["Yes, as a citizen", "Yes, on a visa", "No"]), undefined);

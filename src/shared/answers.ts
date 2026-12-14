@@ -126,7 +126,14 @@ function seasonOption(value: string, optionText: string): number | undefined {
 // taken.
 const claimWord =
   /^(citizen\w*|permanent|resident\w*|green|visa\w*|1b|opt|cpt|ead|tn|sponsor\w*|transfer\w*|but|however|except|only|future|later|with|without|requir\w*|need\w*|pending|expir\w*|temporary|conditional\w*|currently|now)$/;
-const stemmed = (word: string) => word.replace(/(ing|ed|es|s)$/, "");
+// Words that say the same thing count as the question's own: an option
+// "No , I will not need sponsorship" repeats "Will you require ... to
+// sponsor an employment-based visa?" (a Rippling form).
+const stemmed = (word: string) => {
+  if (/^(requir|need)/.test(word)) return "requir";
+  if (/^sponsor/.test(word)) return "sponsor";
+  return word.replace(/(ing|ed|es|s)$/, "");
+};
 export function plainStance(answer: string, optionText: string, question?: string): boolean {
   const stance = answer.trim().toLowerCase();
   if (!/^(yes|no)$/.test(stance) || !new RegExp(`^${stance}\\b`, "i").test(optionText.trim())) return false;
