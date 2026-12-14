@@ -1559,6 +1559,8 @@ test("export-control citizenship questions are answered from the saved citizensh
   assert.equal(proposals([named], of(["US"]))[0]?.value, "U.S. Citizen", "a citizen's status is picked by name");
   assert.equal(proposals([named], of([], "permanent-resident"))[0]?.value, "U.S. lawful permanent resident - Green card");
   assert.equal(proposals([named], of(["IN"], "visa"))[0]?.value, "None of the above");
+  // Before its options are read, the status's name is offered after Yes.
+  assert.ok(proposals([person], of(["US"]))[0]?.choices?.includes("U.S. Citizen"), "the citizen's status name follows Yes");
   // The United States is not on the list: a US citizen is a citizen of a
   // country not included.
   assert.equal(proposals([listed], of(["US"]))[0]?.value, "Yes", "a US citizen is a citizen of a country not listed");

@@ -1009,7 +1009,15 @@ export function profileAnswer(
         : person === false ? named.find((option) => /^none of (the )?above\b/.test(normalize(option)))
         : undefined;
       if (pick) return { value: pick };
-    } else if (person !== undefined) return { value: person ? "Yes" : "No" };
+    } else if (person !== undefined) {
+      // Options not read yet (a combo box loads them when opened): Yes or
+      // No, else the status by its name.
+      const status = authorizationEntry(profile, "United States")?.status;
+      const names = usCitizen(profile) ? ["U.S. Citizen", "US Citizen", "U.S. citizen"]
+        : status === "permanent-resident" ? ["U.S. lawful permanent resident - Green card", "U.S. lawful permanent resident", "Permanent resident", "Green card holder"]
+        : person ? [] : ["None of the above"];
+      return field.options.length ? { value: person ? "Yes" : "No" } : { value: person ? "Yes" : "No", choices: names };
+    }
   }
   // "Are you a citizen of any country that is NOT included in the following
   // list: Argentina, Australia, …?": Yes when one of the saved citizenships
