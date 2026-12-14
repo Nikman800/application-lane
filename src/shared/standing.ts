@@ -104,7 +104,7 @@ const topics: [Topic, RegExp][] = [
   // is the same question.
   // ("Are you currently an employee or contractor at an employer?", Greenhouse:
   // answered only No, by the same rule, see priorEmploymentAnswer's use.)
-  ["priorEmployment", /^(are|is) you currently (an? )?(employee|contractor|worker)\b.*\b(at|of|for|with)\b|^(are|is) you currently (working|employed|engaged) as an? (contract|contingent|temporary|contractor)\b.*\b(worker|contractor|employee)\b.*\b(at|of|for|with)\b|^(are|is) you an? (current|existing) (employee|contractor|worker)\b.*\b(at|of|for|with)\b|\b(previously|ever|formerly|in the past)\b.*\b(worked|employed|been employed|an employee|a contractor|contractor|contingent worker|provided services)\b|\bformer employee\b|^(are|were) you an? (previous|past|prior) (employee|contractor|intern|worker)\b.*\b(of|at|for|with)\b|\b(current or former|former or current)\b.*\b(intern|employee|page|contractor|worker)\b|\bworked (for|at|with) us before\b|\b(worked|been employed) (for|at|by) .+ (in|within|during) the (past|last)\b|\b(worked|been employed|employed) (for|at|by|with) .+ before\b/],
+  ["priorEmployment", /^(are|is) you currently (an? )?(employee|contractor|worker)\b.*\b(at|of|for|with)\b|^(are|is) you currently (working|employed|engaged) as an? (contract|contingent|temporary|contractor)\b.*\b(worker|contractor|employee)\b.*\b(at|of|for|with)\b|^(are|is) you an? (current|existing) (employee|contractor|worker)\b.*\b(at|of|for|with)\b|\b(previously|ever|formerly|in the past)\b.*\b(worked|employed|been employed|an employee|a contractor|contractor|contingent worker|provided services)\b|\bformer employee\b|^(are|were) you an? (previous|past|prior) (employee|contractor|intern|worker)\b.*\b(of|at|for|with)\b|\b(current or former|former or current)\b.*\b(intern|employee|page|contractor|worker)\b|\bworked (for|at|with) us before\b|\b(worked|been employed) (for|at|by) .+ (in|within|during) the (past|last)\b|\b(worked|been employed|employed) (for|at|by|with) .+ before\b|^[a-z0-9 ]+ employment history$/],
   // Asked on most SuccessFactors forms, and left to the applicant each time
   //: "Are you able to perform the essential job
   // functions … with or without reasonable accommodation?", "Military
@@ -317,9 +317,15 @@ const counted: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, fiv
 // question names, or the one being applied to.
 export function priorEmploymentAnswer(profile: Profile, question: string): "Yes" | "No" | undefined {
   const asked = normalize(askedPart(question));
-  const named = asked
+  const namedFor = asked
     .match(/\b(?:for|at|by|with|(?<=services) to) (.+?)(?: (?:before|previously|formerly|ever|in the (?:past|last)|within|during|as an?|or (?:any|one) of)\b.*)?$/)?.[1]
     ?.trim();
+  // Greenhouse's "Acme & Acme Labs Employment History" names it first.
+  const historyOf = asked.match(/^([a-z0-9 ]+?) employment history$/)?.[1];
+  const named = namedFor || historyOf;
+  // Only the company applied to: the saved "never worked for a company I
+  // apply to" says nothing of another.
+  if (!namedFor && historyOf && sameEmployer(historyOf, profile.applyingTo?.company || "") === "different") return;
   const own = named && !/^(us|our|this|the|your|it|any|an?)( (company|organization|employer|firm|team|business))?$|^(our|this|the) (company|organization|employer|firm|team|business)\b/.test(named) ? named : undefined;
   const company = own || profile.applyingTo?.company || "";
   const never = profile.neverWorkedForApplyingCompanies === true;

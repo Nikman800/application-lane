@@ -3326,6 +3326,23 @@ test("questions about the company applied to and its family are No for an applic
   assert.equal(ask("Which best describes your current status with Acme Motors, LLC or one of its related companies?", statuses, unsaid), undefined);
 });
 
+// A Greenhouse list named "<Company> Employment History" ("This includes
+// internships and full-time employment"), its options loaded when opened.
+// The AI step left it: no saved answer "establishes employment history".
+test("a Greenhouse '<company> Employment History' list is never-worked for an applicant who never worked for the company", () => {
+  const never = Object.assign(profileSchema.parse({ ...profile, currentCompany: "Contoso", neverWorkedForApplyingCompanies: true }), { applyingTo: { country: "US", company: "Acme", title: "Engineer" } });
+  const asked = field("Acme & Acme Labs Employment History", { kind: "combobox", options: [], required: true });
+  const proposal = proposals([asked], never)[0];
+  assert.ok(proposal, "the employment history list is answered");
+  const options = ["I have never worked for Acme, Acme Labs, or Contoso", "I am a former Acme, Acme Labs, or Contoso employee", "I am a current Acme employee", "I am a current Acme Labs employee", "I am a current or former Acme, Acme Labs, or Contoso Intern", "I am currently working or have worked at an Acme facility for another employer (i.e. contracted by a third-party employer)"];
+  assert.equal(pickListOption(proposal, options, (option) => option), options[0]);
+  // A job of theirs there: not never.
+  const worked = Object.assign(profileSchema.parse({ ...profile, neverWorkedForApplyingCompanies: true, work: [{ organization: "Acme", title: "Intern", startDate: "2023-06", endDate: "2023-08", location: "", details: "" }] }), { applyingTo: never.applyingTo });
+  assert.notEqual(proposals([asked], worked)[0]?.value, "No");
+  // Another company's history is not the company applied to.
+  assert.equal(proposals([field("Fabrikam Employment History", { kind: "combobox", options: [], required: true })], never)[0], undefined);
+});
+
 // A Workday questionnaire: "Q-Mart" is "q mart" read, and the
 // company saved as one word; its dealer question asks the same as the dealership one.
 test("an authorized-dealer question about a hyphenated company is No for an applicant who never worked for it", () => {
