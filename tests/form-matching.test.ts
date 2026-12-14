@@ -3373,6 +3373,26 @@ test("the saved essential-functions Yes answers only that question, never whethe
   assert.equal(first?.basis, "Saved answer: Can you perform the essential job functions with or without reasonable accommodation? → Yes", "the answer names the saved answer it came from");
 });
 
+// A Greenhouse race list whose options are defined after their names ("Asian -
+// A person having origins in … the Indian subcontinent …"), loaded when
+// opened: no option matched "South Asian", and the list was left.
+test("a race list that defines each option after its name takes the saved group's option", () => {
+  const saved = profileSchema.parse({ ...profile, ethnicity: "South Asian" });
+  const proposal = proposals([field("What is your race and ethnicity?", { kind: "combobox", options: [] })], saved)[0];
+  assert.ok(proposal, "a proposal for the race list");
+  const options = [
+    "American Indian or Alaskan Native - A person having origins in any of the original peoples of North America or South America (including Central America), and who maintains tribal affiliation or community attachment.",
+    "Asian - A person having origins in any of the original peoples of the Far East, Southeast Asia, or the Indian subcontinent including, for example, Cambodia, China, India, Japan, Korea, Malaysia, Pakistan, the Philippine Islands, Thailand, and Vietnam.",
+    "Black or African American - A person having origins in any of the Black racial groups of Africa.",
+    "Hispanic or Latino - A person of Cuban, Mexican, Puerto Rican, South or Central American, or other Spanish culture or origin regardless of race.",
+    "Native Hawaiian or Other Pacific Islander - A person having origins in any of the original peoples of Hawaii, Guam, Samoa, or other Pacific Islands.",
+    "White - A person having origins in any of the original peoples of Europe, North Africa, or the Middle East.",
+    "Two or more races.",
+    "I elect not to self-identify.",
+  ];
+  assert.equal(pickListOption(proposal, options, (option) => option), options[1], "the defined Asian option is chosen");
+});
+
 // JazzHR: "Have you ever worked at Acme Partners? Full-time, part-time, or as a
 // contractor?", with the company applied to saved as one word ("acmepartners",
 // from the site's address): left to the AI step, which found no saved answer.

@@ -24508,6 +24508,24 @@ test("the card lists the fields the fill filled and how, folded above Needs you"
   const first = filled.locator("li", { hasText: "First name" });
   await expect(first).toContainText(profile.firstName);
   await expect(first.locator(".fill-source"), "how it was filled, and from which profile fact").toHaveText("From your profile · Profile: First name");
+  // A value written before the fill kept its basis (marked as the fill's
+  // with lane own), in a Workday question section named after the question:
+  // its basis is read from the profile now, and the label is not repeated.
+  const app = (await state()).applications[0];
+  const { default: WebSocket } = await import("ws");
+  const socket = new WebSocket(`ws://127.0.0.1:${(backend.address() as { port: number }).port}/v1/live`);
+  const messages: any[] = [];
+  socket.on("message", (data) => messages.push(JSON.parse(String(data))));
+  await new Promise<void>((resolve) => socket.on("open", () => (socket.send(JSON.stringify({ type: "auth", token })), resolve())));
+  try {
+    await expect.poll(() => messages.some((message) => message.type === "queue"), { timeout: 15_000 }).toBe(true);
+    socket.send(JSON.stringify({ type: "command", id: "own-email", action: "own", applicationId: app.id, data: JSON.stringify([{ label: "Email address", value: profile.email }]) }));
+    await expect.poll(() => messages.find((message) => message.id === "own-email"), { timeout: 30_000 }).toMatchObject({ ok: true });
+  } finally {
+    socket.close();
+  }
+  const older = filled.locator("li", { hasText: "Email address" });
+  await expect(older.locator(".fill-source"), "an older value's basis is read from the profile").toHaveText("Filled by Lane · Profile: Email");
 });
 
 // A report being written survives a reload of the extension (which reopens

@@ -171,6 +171,16 @@ export function rankOption(
     const at = (proposal.choices || []).findIndex((c) => norm(c) === bare);
     if (at >= 0) return 1.25 + at;
   }
+  // A list that defines each option after its name ("Asian - A person having
+  // origins in any of the original peoples of the Far East…", a Greenhouse
+  // race list): the same, by its name alone. None of its options was chosen.
+  const defined = optionText.match(/^\s*(.+?)\s+[-–—]\s+(?:a person|all persons|persons|individuals|people)\b/i)?.[1];
+  if (defined) {
+    const bare = norm(defined);
+    if (bare === norm(proposal.value)) return 0.8;
+    const at = (proposal.choices || []).findIndex((c) => norm(c) === bare);
+    if (at >= 0) return 1.3 + at;
+  }
   // A street search's listing is the whole address ("100 EAST MILL WAY,
   // FLAGSTAFF, ARIZONA"), with directions and suffixes spelled out (Oracle's
   // Address Line 1). The saved street with its city (and state,

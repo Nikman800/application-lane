@@ -223,7 +223,7 @@ export function QueuePage({ panel }: { panel: PanelState }) {
             {linkedApplication?.blockedReason && (
               <p className="blocked-reason"><strong>Blocked:</strong> {linkedApplication.blockedReason}</p>
             )}
-            {linkedApplication && <FilledList app={linkedApplication} />}
+            {linkedApplication && <FilledList app={linkedApplication} profile={profile} />}
             {linkedApplication && <AppIssues app={linkedApplication} />}
             {linkedApplication?.aiFilled?.length ? (
               <details className="ai-filled" open>
@@ -819,7 +819,7 @@ export function QueuePage({ panel }: { panel: PanelState }) {
                     <FillLane />
                   ))}
                 <TailoringBars app={app} />
-                <FilledList app={app} />
+                <FilledList app={app} profile={profile} />
                 <AppIssues app={app} />
                 <JobFitAssessment app={app} profileRevision={profile.revision} onCheck={checkFit} disabled={busy} prerequisite={!connected ? "Connect the backend to check fit." : !profile.confirmed ? "Confirm your profile to check fit." : ""} />
                 {postingMissing(app) && <PostingPrompt app={app} onSave={savePosting} />}

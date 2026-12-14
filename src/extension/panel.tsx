@@ -1,7 +1,7 @@
 import { usableImages } from "../shared/issue-images";
 import { answerChoices, canonicalAnswer, choiceLabels, leftReasons, type ChoiceField } from "../shared/answers";
 import { leftReason } from "../shared/questions";
-import { DRAFT_ONLY_NOTE, draftOnlySite } from "../shared/matching";
+import { DRAFT_ONLY_NOTE, answerBasis, draftOnlySite } from "../shared/matching";
 import React, { useEffect, useReducer, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { profileEditorReducer, resumeFacts } from "./profile-state";
@@ -29,6 +29,7 @@ import {
   type TailoringItem,
   type Artifact,
   type Profile,
+  normalize,
   type QueueState,
   type TabContext,
   type IssueReport,
@@ -209,7 +210,7 @@ const fillSources: Record<string, string> = {
 };
 // What this extension filled on the application, each with how: folded by
 // default, above Needs you.
-export function FilledList({ app }: { app: Pick<Application, "ownWrites" | "siteRuleWrites" | "aiFilled"> }) {
+export function FilledList({ app, profile }: { app: Pick<Application, "ownWrites" | "siteRuleWrites" | "aiFilled">; profile?: Profile }) {
   const latest = new Map<string, OwnWrite>();
   for (const entry of [...(app.siteRuleWrites || []), ...(app.ownWrites || [])])
     latest.set(`${entry.section || ""}\u0000${entry.index ?? ""}\u0000${entry.label}`, entry);
@@ -222,9 +223,16 @@ export function FilledList({ app }: { app: Pick<Application, "ownWrites" | "site
       <ul>
         {entries.map((entry, index) => (
           <li key={index}>
-            <strong>{entry.section && entry.index !== undefined ? `${entry.section} ${entry.index + 1}: ` : ""}{entry.label}</strong>
+            {/* Workday names a question's section after the question: the
+                label twice ("Are you able…? 1: Are you able…?"). */}
+            <strong>{entry.section && entry.index !== undefined && !normalize(entry.label).startsWith(normalize(entry.section)) ? `${entry.section} ${entry.index + 1}: ` : ""}{entry.label}</strong>
             {entry.value && <>: {entry.value.length > 120 ? `${entry.value.slice(0, 117).trimEnd()}…` : entry.value}</>}
-            <small className="fill-source">{fillSources[entry.source || ""] || "Filled by Lane"}{entry.basis ? ` · ${entry.basis}` : ""}{caution.has(entry.label) ? ` · ${caution.get(entry.label)}` : ""}</small>
+            <small className="fill-source">{fillSources[entry.source || ""] || "Filled by Lane"}{(() => {
+              // A value written before the fill recorded its basis: the same
+              // reading of the profile, made now.
+              const basis = entry.basis || (profile && entry.value && !/^reviewed-|^site-rule$/.test(entry.source || "") ? answerBasis({ label: entry.label }, entry.value, profile) : undefined);
+              return basis ? ` · ${basis}` : "";
+            })()}{caution.has(entry.label) ? ` · ${caution.get(entry.label)}` : ""}</small>
           </li>
         ))}
       </ul>
