@@ -464,6 +464,11 @@ export async function run(app: Application, operation: number) {
       app.filled += result.statuses.filter(
         (status: { status: string }) => status.status === "filled",
       ).length;
+      // Kept for the card's Filled list, named by the site rule's step.
+      const ruled = (result.statuses as { key: string; status: string }[]).filter((status) => status.status === "filled" && status.key !== "navigation")
+        .map((status) => ({ label: status.key.replace(/[_-]+/g, " ").slice(0, 300), value: "", source: "site-rule" }));
+      if (ruled.length)
+        app.siteRuleWrites = [...(app.siteRuleWrites || []).filter((other) => !ruled.some((entry) => entry.label === other.label)), ...ruled].slice(-100);
       // A search that was typed but never picked looks filled on the page.
       for (const status of result.statuses as { caution?: string }[])
         if (status.caution) writeFailures.push(status.caution);

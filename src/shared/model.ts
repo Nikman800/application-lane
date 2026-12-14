@@ -522,7 +522,7 @@ export type Observation = {
   // that keeps the form apart from the posting, usually the posting.
   referrer?: string;
 };
-export const CONTENT_VERSION = "2026-12-14-ai-failure-report";
+export const CONTENT_VERSION = "2026-12-14-filled-list";
 export type Proposal = {
   fieldId: string;
   value: string;
@@ -833,7 +833,9 @@ export type FillAttempt = {
   repairRootId?: string;
 };
 export type RowPick = { fieldId: string; value: string; label: string };
-export type OwnWrite = { label: string; value: string; section?: string; index?: number };
+// source: how it was filled (a Proposal's source, "site-rule"), for the card's
+// Filled list.
+export type OwnWrite = { label: string; value: string; section?: string; index?: number; source?: string };
 export type Application = {
   id: string;
   tabId?: number;
@@ -870,6 +872,8 @@ export type Application = {
   // the applicant had given it. A field still holding what was written here
   // is the extension's to correct.
   ownWrites?: OwnWrite[];
+  // The site rules' steps that filled something, for the card's Filled list.
+  siteRuleWrites?: OwnWrite[];
   rowPicks?: { url: string; revision: number; entries: RowPick[] }[];
   assisting?: boolean;
   // The last automatic suggestion step: the fields it was given, on which

@@ -24449,6 +24449,33 @@ test("a screenshot pasted into an issue report is saved beside it", async () => 
   expect(reports[0].category, "the report is saved as an AI failure").toBe("ai-failure");
 });
 
+// The card lists what the fill filled, each with how, folded above Needs you
+// (the applicant could not see what had been filled, nor from where).
+test("the card lists the fields the fill filled and how, folded above Needs you", async () => {
+  await context.route(`${origin}/filled-list`, (route) =>
+    route.fulfill({ contentType: "text/html", body: `<!doctype html><title>Engineer</title><main><h1>Engineer</h1><form><label>First name<input name="firstName" required></label><label>Email<input name="email" type="email" required></label><label>Why do you want this badge?<input name="badge" required></label></form></main>` }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${origin}/filled-list`);
+  await panel.bringToFront();
+  await enqueue([page]);
+  await expect.poll(async () => (await state()).applications[0]?.status, { timeout: 40_000 }).toMatch(/ready|awaiting-user|paused/);
+  const filled = panel.locator("details.app-filled").first();
+  await expect(filled.locator("summary"), "the card lists what was filled").toHaveText(/^Filled \(\d+\)$/);
+  await expect(filled, "folded by default").not.toHaveAttribute("open", "");
+  // Above Needs you, when there is one.
+  const order = await panel.evaluate(() => {
+    const filledBox = document.querySelector("details.app-filled");
+    const needs = document.querySelector("details.app-problems");
+    return !needs || Boolean(filledBox && filledBox.compareDocumentPosition(needs) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(order, "Filled comes before Needs you").toBe(true);
+  await filled.locator("summary").click();
+  const first = filled.locator("li", { hasText: "First name" });
+  await expect(first).toContainText(profile.firstName);
+  await expect(first.locator(".fill-source"), "how it was filled").toHaveText("From your profile");
+});
+
 // A report being written survives a reload of the extension (which reopens
 // the panel): the applicant closed the dialog to look at the extension's
 // state, a reload came, and the typed note was gone.

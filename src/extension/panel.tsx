@@ -25,6 +25,7 @@ import {
 
   emptyProfile,
   type Application,
+  type OwnWrite,
   type TailoringItem,
   type Artifact,
   type Profile,
@@ -195,6 +196,39 @@ export function TailoringBars({ app }: { app: { status: string; draftJobId?: str
         );
       })}
     </ul>
+  );
+}
+// How a value was filled, as the card's Filled list says it.
+const fillSources: Record<string, string> = {
+  "confirmed-profile": "From your profile",
+  "confirmed-facts": "From your profile facts",
+  "reviewed-field-fallback": "AI, from your saved details",
+  "reviewed-answer": "AI-written answer",
+  "cover-letter": "From your cover letter",
+  "site-rule": "Site rule",
+};
+// What this extension filled on the application, each with how: folded by
+// default, above Needs you.
+export function FilledList({ app }: { app: Pick<Application, "ownWrites" | "siteRuleWrites" | "aiFilled"> }) {
+  const latest = new Map<string, OwnWrite>();
+  for (const entry of [...(app.siteRuleWrites || []), ...(app.ownWrites || [])])
+    latest.set(`${entry.section || ""}\u0000${entry.index ?? ""}\u0000${entry.label}`, entry);
+  const entries = [...latest.values()];
+  if (!entries.length) return null;
+  const caution = new Map((app.aiFilled || []).filter((entry) => entry.caution).map((entry) => [entry.label, entry.caution!]));
+  return (
+    <details className="app-filled" aria-label="Filled fields">
+      <summary>Filled ({entries.length})</summary>
+      <ul>
+        {entries.map((entry, index) => (
+          <li key={index}>
+            <strong>{entry.section && entry.index !== undefined ? `${entry.section} ${entry.index + 1}: ` : ""}{entry.label}</strong>
+            {entry.value && <>: {entry.value.length > 120 ? `${entry.value.slice(0, 117).trimEnd()}…` : entry.value}</>}
+            <small className="fill-source">{fillSources[entry.source || ""] || "Filled by Lane"}{caution.has(entry.label) ? ` · ${caution.get(entry.label)}` : ""}</small>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 export function FillProgress({ app }: { app: { progress?: { current?: string; answered: string[] } } }) {

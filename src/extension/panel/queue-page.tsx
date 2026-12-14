@@ -9,7 +9,7 @@ import { ConnectCard, OnboardingChecklist } from "../onboarding";
 import { Momentum } from "../momentum";
 import { StepButtons } from "../step-buttons";
 import { uncheckedText } from "../../shared/model";
-import { AppIssues, DraftingLink, FillProgress, Icon, PostingPrompt, TailoringBars, active, command, finished, hostname, labels, matchesQuery, openDashboard, postingMissing, postingSource, suggesting, type PanelState } from "../panel";
+import { AppIssues, DraftingLink, FilledList, FillProgress, Icon, PostingPrompt, TailoringBars, active, command, finished, hostname, labels, matchesQuery, openDashboard, postingMissing, postingSource, suggesting, type PanelState } from "../panel";
 
 export function QueuePage({ panel }: { panel: PanelState }) {
   const { abandon, access, action, add, attachChoice, attention, busy, checkFit, clock, checked, connected, documents, fillPrerequisite, filter, linkedApplication, linkedFilling, listed, loadBackend, markSubmitted, onboardingSteps, pickerQuery, profile, progress, progressing, queue, ready, recordingHere, refreshRecordings, saveBlob, savePosting, scanActive, scanError, search, selected, setActiveRecordings, setAnswerSuggestions, setAttachChoice, setClock, setFilter, setIssueTarget, setNotice, setPage, setPickerQuery, setQueue, setRecordings, setSearch, setSelected, setShowArchived, setShowTabs, setTabs, setURLs, showArchived, showTabs, siteAccess, submissions, submittedCount, switching, tabContext, tabs, uploadFiles, urls } = panel;
@@ -223,6 +223,7 @@ export function QueuePage({ panel }: { panel: PanelState }) {
             {linkedApplication?.blockedReason && (
               <p className="blocked-reason"><strong>Blocked:</strong> {linkedApplication.blockedReason}</p>
             )}
+            {linkedApplication && <FilledList app={linkedApplication} />}
             {linkedApplication && <AppIssues app={linkedApplication} />}
             {linkedApplication?.aiFilled?.length ? (
               <details className="ai-filled" open>
@@ -818,6 +819,7 @@ export function QueuePage({ panel }: { panel: PanelState }) {
                     <FillLane />
                   ))}
                 <TailoringBars app={app} />
+                <FilledList app={app} />
                 <AppIssues app={app} />
                 <JobFitAssessment app={app} profileRevision={profile.revision} onCheck={checkFit} disabled={busy} prerequisite={!connected ? "Connect the backend to check fit." : !profile.confirmed ? "Confirm your profile to check fit." : ""} />
                 {postingMissing(app) && <PostingPrompt app={app} onSave={savePosting} />}

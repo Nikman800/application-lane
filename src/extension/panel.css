@@ -1487,6 +1487,33 @@ footer span:last-child {
   clip: rect(0, 0, 0, 0);
 }
 
+/* What the fill filled, each with how; folded above Needs you. */
+.app-filled {
+  margin: 8px 0;
+  padding: 9px 12px;
+  border-left: 3px solid var(--success, #3aba8e);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--success-soft, rgba(58, 186, 142, 0.08));
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.app-filled summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.app-filled ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+.app-filled li + li {
+  margin-top: 3px;
+}
+.app-filled .fill-source {
+  display: block;
+  opacity: 0.7;
+}
+
 /* Problems and notes on an application. */
 .app-problems {
   margin: 8px 0;
