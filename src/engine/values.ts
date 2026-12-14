@@ -688,12 +688,20 @@ export function selectorValues(
   // list's other schools that share its words are not among them.
   if (selector.value === undefined && context.collection === "education" && /^(name|school)$/.test(selector.valueKey || key) && values.length) {
     const city = (row?.location || "").split(",")[0].trim();
-    // Its first two words too, as written and as a list shortens them: one
-    // SuccessFactors list finds its "<STATE> POLY STATE UNIVERSITY" only for
-    // the shortened "<State> Poly", and nothing for "<State> Polytechnic".
-    const shortened: Record<string, string> = { california: "Cal", polytechnic: "Poly", university: "Univ", institute: "Inst" };
-    const firstTwo = [values[0], ...values.flatMap(schoolNames)].map((name) => name.split(",")[0].trim().split(/\s+/)).filter((words) => words.length >= 3).map((words) => words.slice(0, 2));
-    values = unique([...values.slice(0, 2), ...firstTwo.flatMap((words) => [words.map((word) => shortened[word.toLowerCase()] || word).join(" "), words.join(" ")]), ...values, ...values.flatMap(schoolNames), ...(city ? [`${values[0]} ${city}`, `${values[0]} ${city} Campus`] : [])]);
+    // The name as a list shortens it, searched after the name itself: one
+    // SuccessFactors list words its schools "<NAME> STATE UNIV (ALL
+    // CAMPUSES)" and "<STATE> POLY STATE UNIVERSITY", and finds nothing for
+    // the name written out. Whole names only: a first-two-words search
+    // ("<Name> State") took the list's first match, a high school among them.
+    const abbreviated = [values[0], ...values.flatMap(schoolNames)].flatMap((name) => {
+      const words = name.split(",")[0].trim().split(/\s+/);
+      if (words.length < 3) return [];
+      const short: Record<string, string> = { university: "Univ", institute: "Inst" };
+      const lead: Record<string, string> = { california: "Cal", polytechnic: "Poly" };
+      return [words.map((word) => short[word.toLowerCase()] || word).join(" "),
+        words.map((word, at) => (at < 2 && lead[word.toLowerCase()]) || word).join(" ")];
+    });
+    values = unique([...values.slice(0, 2), ...abbreviated, ...values, ...values.flatMap(schoolNames), ...(city ? [`${values[0]} ${city}`, `${values[0]} ${city} Campus`] : [])]);
   }
   // The country a region answer is read in: the row's own place for a
   // school or job, else the applicant's.
