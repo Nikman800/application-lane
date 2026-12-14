@@ -859,7 +859,8 @@ export function currentFileName(element: Control): string {
   for (const candidate of scope.querySelectorAll<HTMLElement>(
     // Amazon's saved resume: "Download Name.pdf" beside its Replace input,
     // which Fill had used to upload the same resume again.
-    '[class*="CurrentFile" i],[class*="current-file" i],[class*="uploaded-file" i],[id$="_FileNameLabel"],[class*="file-name" i],[class*="filename" i],.document-block-title',
+    // Eightfold lists it as "upload-list-item-name" beside its hidden input.
+    '[class*="CurrentFile" i],[class*="current-file" i],[class*="uploaded-file" i],[id$="_FileNameLabel"],[class*="file-name" i],[class*="filename" i],.document-block-title,[class*="upload-list-item-name" i]',
   )) {
     if (/NoDisplay|hidden/i.test(candidate.className)) continue;
     // Earlier uploads offered to pick from ("Use"), as Oracle lists them,

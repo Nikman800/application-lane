@@ -19776,6 +19776,25 @@ test("a Rippling uploader with a file chip reads as its own field, holding the f
   expect(file?.value, "the chip's file is the uploader's value").toMatch(/\.pdf$/);
 });
 
+// Eightfold lists the uploaded resume as a list item's name ("upload-list-item-name",
+// the name in its title too) beside a hidden, empty file input. Read as empty,
+// the check listed the resume as missing though the page showed it.
+test("an Eightfold uploader that lists its file by name reads as holding the file", async () => {
+  await context.route(`${origin}/eightfold-listed/**`, (route) => route.fulfill({
+    contentType: "text/html",
+    body: `<!doctype html><title>Apply</title><form><fieldset data-form-section-id="Resume"><legend>Resume</legend><div class="grid-module_row__x"><label id="Resume_resume_label" for="Resume_resume" class="label-x required-x"><span>Upload your resume/CV</span></label></div>
+      <div class="stack-module_stack__x"><span class="sr-only" id="accepted-file-format">Accepted file format: .pdf, .doc, .docx, .txt</span><div aria-live="assertive" aria-atomic="true" role="status" class="visuallyhidden">File upload completed successfully</div>
+      <div tabindex="-1" class="upload-resume-focus-target"><div class="upload-module_upload__x upload-module_upload-drop__x upload-resume-dropzone" style="height: auto;"><span class="upload-resume-dropzone" style="height: auto;"><input type="file" accept=".pdf,.doc,.docx,.txt" style="display: none;">
+        <div class="upload-module_upload-drop-container__x"><ul class="upload-module_upload-list__x upload-module_upload-list-text__x"><li class="upload-module_upload-list-text-container__x"><div class="upload-module_upload-list-item__x upload-module_upload-list-item-single__x"><div class="upload-module_upload-list-item-info__x"><span class="upload-module_upload-span__x"><div class="upload-module_upload-list-item-text-icon__x"></div>
+          <span class="upload-module_upload-list-item-name__C6dp8" title="Alex_Rivera_Resume.pdf">Alex_Rivera_Resume.pdf</span><span class="upload-module_upload-list-item-card-actions__x"><button type="button" class="upload-module_icon-replace__x"><span>Replace</span></button><button type="button" aria-label="Delete file Alex_Rivera_Resume.pdf" class="upload-module_icon-delete__x"></button></span></span></div></div></li></ul></div></span></div></div></div></fieldset>
+      <label for="first">First name</label><input id="first"></form>`,
+  }));
+  const page = await context.newPage();
+  await page.goto(`${origin}/eightfold-listed/apply`);
+  const file = (await content(page, { type: "INSPECT" })).data.fields.find((field: { kind: string }) => field.kind === "file");
+  expect(file?.value, "the listed file is the uploader's value").toBe("Alex_Rivera_Resume.pdf");
+});
+
 // one employer's Greenhouse form: one transcript for each degree.
 // With only the newest file, the graduate transcript went into the box for
 // the undergraduate one. Each school now has its own.
