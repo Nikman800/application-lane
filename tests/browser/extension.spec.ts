@@ -93,6 +93,7 @@ const tiktokOrigin = "https://lifeattiktok.com";
 const bytedanceOrigin = "https://jobs.bytedance.com";
 const appleOrigin = "https://jobs.apple.com";
 const smartRecruitersOrigin = "https://jobs.smartrecruiters.com";
+const phenomOrigin = "https://careers.fabrikam.com";
 // Pages the fixture server itself serves, for tabs the extension opens: a
 // Playwright route does not reach those.
 const fixturePages = new Map<string, string>();
@@ -296,7 +297,7 @@ test.beforeEach(async () => {
       backendOrigin,
     ),
   );
-  manifest.host_permissions.push(...[...atsOrigins, oracleOrigin, microsoftOrigin, workableOrigin, sapsfOrigin, adpOrigin, talNetOrigin, amazonOrigin, paylocityOrigin, jazzOrigin, jobviteOrigin, avatureOrigin, avatureOwnDomainOrigin, breezyOrigin, bambooOrigin, ukgOrigin, ripplingOrigin, teslaOrigin, tiktokOrigin, bytedanceOrigin, appleOrigin, smartRecruitersOrigin, "https://smartapply.indeed.com", "https://www.linkedin.com"].map((origin) => `${origin}/*`));
+  manifest.host_permissions.push(...[...atsOrigins, oracleOrigin, microsoftOrigin, workableOrigin, sapsfOrigin, adpOrigin, talNetOrigin, amazonOrigin, paylocityOrigin, jazzOrigin, jobviteOrigin, avatureOrigin, avatureOwnDomainOrigin, breezyOrigin, bambooOrigin, ukgOrigin, ripplingOrigin, teslaOrigin, tiktokOrigin, bytedanceOrigin, appleOrigin, smartRecruitersOrigin, phenomOrigin, "https://smartapply.indeed.com", "https://www.linkedin.com"].map((origin) => `${origin}/*`));
   await writeFile(
     join(extensionPath, "manifest.json"),
     JSON.stringify(manifest),
@@ -26998,6 +26999,31 @@ test("a BambooHR fabric State select whose closed menu stays hidden in the page 
   await enqueue([page]);
   await expect(page.locator(".fab-SelectToggle__guts")).toContainText("Ohio", { timeout: 45_000 });
   await expect(page.locator("#fab-select85")).toHaveValue("Ohio");
+  expect(await page.evaluate(() => (window as any).submissions)).toBe(0);
+});
+
+// Phenom's apply page asks for the resume first, outside its form: the file
+// input is hidden beside the one button that opens it ("Upload resume"), and
+// nothing else near it names the document. It was not read as a field, so the
+// required resume was never uploaded.
+test("a Phenom resume input hidden beside its Upload resume button is the resume, and gets the profile's resume", async () => {
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: profile });
+  await context.route(`${phenomOrigin}/**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><meta charset="utf-8"><title>Apply | Data Analyst</title><main><h1>Data Analyst</h1>
+      <div class="resume-section"><div class="options-block resume-group"><div class="cloud-options" role="group" aria-labelledby="cloud-options-sr-text"><div class="resume_info"><span id="cloud-options-sr-text" class="sr-only">Upload options</span><div><div class="resume-header"><p><span class="resume-mandatory">*</span> Make completing your job application easier by uploading your resume or CV. </p><br><p>Upload either DOC, DOCX, HTML, PDF, or TXT file types (5MB max)</p></div></div></div><div class="drives"><div class="cloud-options-group"><ul><li title="Dropbox"><i tabindex="0" role="button" aria-label="Dropbox" class="dropbox cloud-icon"></i></li></ul></div><div class="apply-or-line"><span class="apply-or-box">or</span></div><div class="resume-upload-wrapper"><input type="file" autocomplete="off" tabindex="-1" style="display: none;"><button type="button" class="upload-resume-btn btn primary-button" tabindex="0">Upload resume</button></div></div></div></div></div>
+      <form class="rjsf" novalidate><fieldset><legend role="heading">You are applying for -</legend><label for="firstName">First Name</label><input id="firstName" required><label for="email">Email</label><input id="email" type="email" required></fieldset><button type="submit">Submit</button></form></main>
+      <script>window.submissions=0;document.querySelector("form").onsubmit=e=>{e.preventDefault();window.submissions++}</script>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${phenomOrigin}/us/en/apply?jobSeqNo=FABUS1234EXTERNALENUS&step=1`);
+  await panel.bringToFront();
+  await enqueue([page]);
+  await expect.poll(() => page.locator('input[type="file"]').evaluate((input) => (input as HTMLInputElement).files?.length), { timeout: 45_000 }).toBe(1);
+  const observation = (await content(page, { type: "INSPECT" })).data;
+  expect(observation.fields.filter((field: { kind: string }) => field.kind === "file")).toHaveLength(1);
   expect(await page.evaluate(() => (window as any).submissions)).toBe(0);
 });
 

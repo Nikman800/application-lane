@@ -669,6 +669,14 @@ export function fileQuestion(element: Control): { kind: DocumentKind; text: stri
     const found = named(heading) || named(hiddenNames.join(" "));
     if (found) return found;
   }
+  // Phenom keeps the input hidden beside the one button that opens it, and
+  // names the uploader only there: <input type="file" style="display:none">
+  // <button>Upload resume</button>.
+  const buttons = [...(element.parentElement?.children || [])].filter(
+    (node) => node !== element && node.matches('button,[role="button"]'),
+  );
+  const pressed = buttons.length === 1 ? named(labelText(buttons[0])) : undefined;
+  if (pressed) return pressed;
   // Bounded, single-file containers only. Never infer one file's purpose from
   // a neighboring uploader or the document title.
   let parent = element.parentElement;
