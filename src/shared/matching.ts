@@ -24,7 +24,7 @@ import { schoolNames } from "./schools";
 import { currencyListNames, salaryAnswer } from "./salary";
 import { dialCodes, dialCountry, splitPhone } from "./phone";
 import { isFluent, levelChoices, profileLanguages } from "./languages";
-import { profileFactAnswer, profileFactQuestion } from "./profile-facts";
+import { accommodationNeedQuestion, profileFactAnswer, profileFactQuestion } from "./profile-facts";
 import globals from "../engine/config/globals.json" with { type: "json" };
 import { countriesNamed, countryCode, countryNamesOf, findRegion, placeCountry, regionsOf, type Geography } from "./geography";
 import { askedCountry, authorizationAnswer, authorizationEntry, citizenOf, citizenshipsOf, jobCountry, usCitizen, usPerson, workAuthorizations } from "./authorization";
@@ -2733,6 +2733,10 @@ export function answerBasis(field: Pick<Field, "label">, value: string, profile:
   const saved = profile.answers.find((entry) => normalize(entry.question) === normalize(field.label)) ||
     (topic ? profile.answers.find((entry) => questionTopic(entry.question) === topic) : undefined);
   if (saved) return `Saved answer: ${saved.question.slice(0, 120)} → ${saved.answer.slice(0, 60)}`;
+  if (accommodationNeedQuestion({ ...field, kind: "select" } as Field) && said === "no" && profile.disabilityStatus) return `Profile: Disability status (${profile.disabilityStatus})`;
+  // A bare Yes or No names no profile detail: "Yes" matched "18 or older"
+  // for an accommodations question (the applicant, 2026-12-14).
+  if (/^(yes|no|true|false)$/.test(said)) return topic ? `Profile: ${topic.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()}` : undefined;
   for (const [key, label] of Object.entries(basisLabels)) {
     const held = (profile as unknown as Record<string, unknown>)[key];
     if (typeof held === "string" && held.trim() && normalize(held) === said) return `Profile: ${label}`;

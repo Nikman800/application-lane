@@ -6,6 +6,7 @@ import { writtenDate } from "./dates";
 import { schoolNames } from "./schools";
 import { timeZoneAnswer, timeZoneQuestion } from "./time-zone";
 import { jobCountry } from "./authorization";
+import { canonicalAnswer } from "./answers";
 
 type Answer = Pick<Proposal, "value" | "choices" | "numeric">;
 type Education = Profile["education"][number];
@@ -177,9 +178,23 @@ function degreeHeldQuestion(field: Field): { levels: string[]; fields?: string[]
 
 // These questions have a precise profile source or calculation. An absent
 // fact is a reason to leave them for the applicant, not to ask AI to guess.
+// "If hired, are there any accommodations the company would need to provide
+// so that you can perform all the essential functions…?" (Workday): No for an
+// applicant who has said they have no disability (the applicant, 2026-12-14).
+// A box asking which accommodations, or to explain, is not this question.
+export function accommodationNeedQuestion(field: Field): boolean {
+  const q = question(field.label);
+  return !/^(text|textarea)$/.test(field.kind) &&
+    /^(if hired )?(are there any|will you (need|require) any|would you (need|require) any|do you (need|require) any|do you anticipate (needing|requiring) any) (reasonable )?accommodations?\b/.test(q) &&
+    /\b(perform|essential|duties|job|position|role|work)\b/.test(q);
+}
+function accommodationNeedAnswer(field: Field, profile: Profile): Answer | undefined {
+  return canonicalAnswer("disabilityStatus", profile.disabilityStatus) === "No" ? binary(false, field) : undefined;
+}
+
 export function profileFactQuestion(field: Field): boolean {
   const q = question(field.label);
-  return Boolean(timeZoneQuestion(field.label) || ageTest(field.label) || workingAgeQuestion(field.label) || returnQuestion(field.label) || educationQuestion(field) || degreeHeldQuestion(field) ||
+  return Boolean(timeZoneQuestion(field.label) || accommodationNeedQuestion(field) || ageTest(field.label) || workingAgeQuestion(field.label) || returnQuestion(field.label) || educationQuestion(field) || degreeHeldQuestion(field) ||
     /^(what (is|s) )?(your )?(current )?age( range| group| bracket)?$|^how old are you$|^(date of birth|birth date|birthdate|dob)( (mm dd yyyy|dd mm yyyy|yyyy mm dd))?$/.test(q));
 }
 
@@ -239,6 +254,7 @@ export function profileFactAnswer(field: Field, profile: Profile, now = new Date
   if (ageTest(field.label)) return ageAnswer(field, profile, now);
   if (workingAgeQuestion(field.label)) return "country" in workingAgeEvidence(profile, now) ? binary(true, field) : undefined;
   if (returnQuestion(field.label)) return returnAnswer(field, profile, now);
+  if (accommodationNeedQuestion(field)) return accommodationNeedAnswer(field, profile);
   // "If you are under the age of 18, please list your age. If not
   // applicable, enter N/A." (UKG Pro): an adult enters N/A.
   if (/\bunder (the age of )?18\b.*\b(list|enter|state|provide) (your )?age\b.*\b(n a|not applicable)\b/.test(q)) {

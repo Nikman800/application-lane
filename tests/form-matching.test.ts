@@ -3364,10 +3364,18 @@ test("Workday's 'earliest date you are available for work' takes today for an ap
 // functions, then whether the company would need to provide accommodations.
 // The saved Yes to the first was given to the second: "Yes", accommodations needed.
 test("the saved essential-functions Yes answers only that question, never whether accommodations are needed", () => {
-  const saved = profileSchema.parse({ ...profile, answers: [{ question: "Can you perform the essential job functions with or without reasonable accommodation?", answer: "Yes" }] });
-  const ask = (label: string) => proposals([field(label, { kind: "combobox", options: [], required: true })], saved)[0]?.value;
+  const saved = profileSchema.parse({ ...profile, disabilityStatus: "", answers: [{ question: "Can you perform the essential job functions with or without reasonable accommodation?", answer: "Yes" }] });
+  const ask = (label: string, who = saved) => proposals([field(label, { kind: "combobox", options: [], required: true })], who)[0]?.value;
   assert.equal(ask("Are you able to perform all of the essential functions of the job for which you are applying with or without reasonable accommodation?"), "Yes");
   assert.equal(ask("If hired, are there any accommodations the company would need to provide so that you can perform all the essential functions and duties of the position being applied for?"), undefined, "the accommodations question is not answered from the essential-functions Yes");
+  // An applicant who has said they have no disability needs none: No, from
+  // the disability status (the applicant, 2026-12-14).
+  const notDisabled = profileSchema.parse({ ...profile, disabilityStatus: "I am not disabled", answers: saved.answers });
+  const accommodations = "If hired, are there any accommodations the company would need to provide so that you can perform all the essential functions and duties of the position being applied for?";
+  assert.equal(ask(accommodations, notDisabled), "No", "no accommodations are needed by one with no disability");
+  assert.equal(proposals([field(accommodations, { kind: "combobox", options: [], required: true })], notDisabled)[0]?.basis, "Profile: Disability status (I am not disabled)");
+  // One who has a disability, or has not said: left to them.
+  assert.equal(ask(accommodations, profileSchema.parse({ ...profile, disabilityStatus: "Yes, I have a disability" })), undefined);
   // The card names the saved answer the Yes came from.
   const first = proposals([field("Are you able to perform all of the essential functions of the job for which you are applying with or without reasonable accommodation?", { kind: "combobox", options: [], required: true })], saved)[0];
   assert.equal(first?.basis, "Saved answer: Can you perform the essential job functions with or without reasonable accommodation? → Yes", "the answer names the saved answer it came from");
