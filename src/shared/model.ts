@@ -19,6 +19,12 @@ export const normalize = (value: string) =>
     .replace(/[^\p{L}\p{N}\p{M}]+/gu, " ")
     .trim();
 
+// A saved job that is an internship or co-op, by its title. One test for the
+// card lists the site rules add (engine) and the fill that writes them
+// (matching): read apart, "Co-op" went under Work in one and Internship in
+// the other.
+export const internshipTitle = (title: string | undefined) => /\b(intern|internship|co ?op)\b/.test(normalize(title || ""));
+
 export const factSchema = z.object({
   id: z.string().min(1).max(100),
   text: z.string().min(1).max(3000),
@@ -516,7 +522,7 @@ export type Observation = {
   // that keeps the form apart from the posting, usually the posting.
   referrer?: string;
 };
-export const CONTENT_VERSION = "2026-12-14-redrawn-list-click";
+export const CONTENT_VERSION = "2026-12-14-review-fixes";
 export type Proposal = {
   fieldId: string;
   value: string;

@@ -8,6 +8,7 @@ import {
   qualifiedBinarySentences,
 } from "./answers";
 import {
+  internshipTitle,
   legalDetailChoices,
   normalize,
   usOrUnset,
@@ -241,8 +242,9 @@ export function deterministicAnswer(
     if (/^(start|from)( date)?( month| day| year)?$/.test(label))
       return dateAnswer(row.startDate, label, field, profile);
     // A job still held, in a month range whose picker offers Present
-    // (TikTok's, the only one that says it takes "YYYY-MM"): Present.
-    if (/^end date$/.test(label) && !/education/.test(section) && field.format === "YYYY-MM" && row.organization && !row.endDate)
+    // (TikTok's, the only one that says it takes "YYYY-MM"): Present. Not
+    // for a row saved as not current, whose end is only unknown.
+    if (/^end date$/.test(label) && !/education/.test(section) && field.format === "YYYY-MM" && row.organization && !row.endDate && row.current !== false)
       return "Present";
     if (/^(end|to)( date)?( month| day| year)?$/.test(label))
       return dateAnswer(row.endDate, label, field, profile);
@@ -1017,8 +1019,11 @@ export function profileAnswer(
     if (named.length >= 2) {
       const status = authorizationEntry(profile, "United States")?.status;
       const citizen = usCitizen(profile);
-      const pick = citizen ? named.find((option) => /\bu ?s citizen\b/.test(normalize(option)))
-        : status === "permanent-resident" ? named.find((option) => /\b(permanent resident|green card)\b/.test(normalize(option)))
+      // Never an option denying the status ("Not a U.S. Citizen", "Non-U.S.
+      // Citizen"), listed before the one stating it.
+      const states = (option: string, status: RegExp) => status.test(normalize(option)) && !/\b(not|non|neither|nor)\b/.test(normalize(option));
+      const pick = citizen ? named.find((option) => states(option, /\bu ?s citizen\b/))
+        : status === "permanent-resident" ? named.find((option) => states(option, /\b(permanent resident|green card)\b/))
         : person === false ? named.find((option) => /^none of (the )?above\b/.test(normalize(option)))
         : undefined;
       if (pick) return { value: pick };
@@ -1038,15 +1043,25 @@ export function profileAnswer(
   // country is only partly named ("Korea" for the Republic of Korea).
   const notListed = /\bcitizen of any country that is not (included )?(in|on) the following list\b(.*)$/.exec(label);
   if (notListed) {
-    const listed = ` ${notListed[3]} `;
+    // Read entry by entry, as the question separates them: a country inside
+    // another's name ("Guinea" in "Equatorial Guinea") is not listed, a
+    // short name ("UK", "UAE") is, and so is a longer wording of the same
+    // country ("People's Republic of China (PRC)").
+    const raw = /following list\b\s*:?([\s\S]*)$/i.exec(field.label)?.[1] ?? notListed[3];
+    const entries = raw.split(/[,;\n]+/).map((entry) => normalize(entry).replace(/^(and|or) /, "")).filter(Boolean);
     const citizenships = citizenshipsOf(profile);
     const generic = /^(united|states|republic|kingdom|islands?|democratic|people|peoples|federal|of|the|and|saint|new|south|north|east|west)$/;
+    const countryOf = new Map<string, string>();
+    for (const code of Object.keys(geography.countries)) for (const name of countryNames(code)) countryOf.set(normalize(name), code);
     let outside = false;
-    let unsure = !citizenships.length;
+    let unsure = !citizenships.length || !entries.length;
     for (const code of citizenships) {
-      const names = countryNames(code).map(normalize).filter((name) => name.length >= 4);
-      if (names.some((name) => listed.includes(` ${name} `))) continue;
-      if (names.some((name) => name.split(" ").some((word) => word.length >= 4 && !generic.test(word) && listed.includes(` ${word} `)))) unsure = true;
+      const names = countryNames(code).map(normalize).filter(Boolean);
+      const holds = (entry: string) => names.includes(entry) ||
+        (!countryOf.has(entry) && names.some((name) => name.length >= 4 && ` ${entry} `.includes(` ${name} `)));
+      if (entries.some(holds)) continue;
+      // Only partly named ("Korea" for the Republic of Korea): left.
+      if (entries.some((entry) => entry.length >= 4 && !generic.test(entry) && names.some((name) => ` ${name} `.includes(` ${entry} `)))) unsure = true;
       else outside = true;
     }
     if (outside) return { value: "Yes" };
@@ -1360,7 +1375,9 @@ function educationAndPlaceAnswer({ field, profile, label, asked, educationRow }:
     // iCIMS India list has no Telangana (made from Andhra Pradesh in 2014),
     // and Hyderabad's job was left without a State. The applicant chose
     // Andhra Pradesh there; a list holding the state itself is answered with it.
-    const formerly = formerRegions[normalize(name)];
+    // A list naming the state in any form ("TS - Telangana") never takes the old one.
+    const listed = field.options.some((option) => ` ${normalize(option)} `.includes(` ${normalize(name)} `));
+    const formerly = listed ? undefined : formerRegions[normalize(name)];
     return { value: name, choices: found ? [name, found.code, ...(formerly ? [formerly] : [])] : [name] };
   }
   // A country chosen from a list may be listed under another of its names
@@ -2409,7 +2426,7 @@ function supportLink(field: Field, fields: Field[], profile: Profile): Answer | 
 }
 
 const internshipSection = (section: string) => /\b(internships?|co ?ops?)\b/.test(section);
-const internshipRow = (row: Profile["work"][number]) => /\b(intern|internship|co ?op)\b/.test(normalize(row.title || ""));
+const internshipRow = (row: Profile["work"][number]) => internshipTitle(row.title);
 
 // The saved jobs of a form that asks for internships apart from other work:
 // which saved rows each section's cards take, in order. Undefined unless the
@@ -2423,6 +2440,16 @@ function internshipSplit(fields: Field[], profile: Profile) {
 
 function ownProposals(fields: Field[], profile: Profile): Proposal[] {
   const rowMap = historyRowMap(fields, profile);
+  // A form with an Internship section beside its Work one: each section's
+  // cards are paired with its own saved rows, by what the cards already say
+  // (the site prefills them from the account, in its own order) and else in
+  // saved order.
+  const split = internshipSplit(fields, profile);
+  const workSection = (field: Field) => /work|experience|employment/.test(normalize(field.section || "")) && !/education/.test(normalize(field.section || ""));
+  const splitMaps = split && {
+    interns: historyRowMap(fields.filter((field) => workSection(field) && internshipSection(normalize(field.section || ""))), { ...profile, work: split.interns.map((index) => profile.work[index]) }),
+    jobs: historyRowMap(fields.filter((field) => workSection(field) && !internshipSection(normalize(field.section || ""))), { ...profile, work: split.jobs.map((index) => profile.work[index]) }),
+  };
   return fields.flatMap((original) => {
     const section = normalize(original.section || "");
     const collection = /education/.test(section)
@@ -2441,10 +2468,16 @@ function ownProposals(fields: Field[], profile: Profile): Proposal[] {
     // "Work Experience" and "Internship Experience" cards) takes the saved
     // internships there and the other jobs under Work, each in saved order:
     // by page number alone the first internship card took the first job.
-    const split = collection === "work" ? internshipSplit(fields, profile) : undefined;
-    const mapped = split
-      ? (internshipSection(section) ? split.interns : split.jobs)[original.index || 0] ?? -1
-      : rowMap.get(`${collection}:${original.index || 0}`);
+    const which = split && splitMaps && collection === "work" ? (internshipSection(section) ? "interns" : "jobs") : undefined;
+    let mapped: number | undefined;
+    if (which) {
+      const own = split![which];
+      const pairs = splitMaps![which];
+      const local = pairs.get(`work:${original.index || 0}`);
+      // A card paired with no saved row while others were: none of its own.
+      if (local === undefined && pairs.size) return [];
+      mapped = local === undefined ? own[original.index || 0] ?? -1 : own[local] ?? -1;
+    } else mapped = rowMap.get(`${collection}:${original.index || 0}`);
     if (mapped === -1) return [];
     // A page row paired with no saved row (a resume project the site listed
     // as a job) is answered from none: by its page number it took the saved
@@ -3075,7 +3108,9 @@ function hearAboutSpecify(field: Field, fields: Field[], profile: Profile): stri
   const before = fields.slice(Math.max(0, at - 3), at).reverse().find((other) => hearQuestion.test(normalize(other.question || other.label)));
   // Its Other, however the list words it ("Job Board - Other", "Other Job Board").
   const sources = heardSources(profile);
-  const board = sources.includes(HEARD_DEFAULT) && jobBoards.some((name) => normalize(name) === normalize(before?.value || ""));
-  if (!before || !(/\bothers?\b/i.test((before.value || "").trim()) || board)) return undefined;
+  // A native list's value may be its option's id ("17"): its text says the choice.
+  const chosen = (before?.valueText || before?.value || "").trim();
+  const board = sources.includes(HEARD_DEFAULT) && jobBoards.some((name) => normalize(name) === normalize(chosen));
+  if (!before || !(/\bothers?\b/i.test(chosen) || board)) return undefined;
   return sources.includes(HEARD_DEFAULT) ? HEARD_DEFAULT : sources[0];
 }

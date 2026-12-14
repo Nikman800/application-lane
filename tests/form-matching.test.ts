@@ -2,6 +2,7 @@ import { fieldFallbackSources } from "../src/server/field-fallback";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  internshipTitle,
   profileSchema,
   type Field,
   type Application,
@@ -267,6 +268,49 @@ test("internship cards take the saved internships and work cards the other jobs"
   assert.deepEqual(proposals([card("Work Experience", 0), card("Internship Experience", 1)], worked).map((proposal) => proposal.fieldId), ["Work Experience-0"]);
 });
 
+// A co-op is an internship to both the card adder and the fill: "Co-op"
+// read raw ("co-op" is not "co op") went under Work while the fill wrote it
+// in the Internship cards.
+test("a co-op job counts as an internship, hyphen and all", () => {
+  const worked = profileSchema.parse({
+    ...profile,
+    work: [
+      { organization: "Acme", title: "Associate", location: "Blacksburg, VA", startDate: "2026-03", endDate: "", details: "" },
+      { organization: "Contoso", title: "Software Engineering Co-Op", location: "Roanoke, VA", startDate: "2023-07", endDate: "2023-09", details: "" },
+    ],
+  });
+  const card = (section: string, index: number) => field("Company name", { id: `${section}-${index}`, section, index });
+  const values = Object.fromEntries(proposals([card("Work Experience", 0), card("Internship Experience", 0)], worked).map((proposal) => [proposal.fieldId, proposal.value]));
+  assert.deepEqual(values, { "Work Experience-0": "Acme", "Internship Experience-0": "Contoso" });
+  // The engine's card adder reads titles with the same test.
+  for (const title of ["Co-op Engineer", "Software Engineering Co-Op", "Research Intern", "Internship"]) assert.ok(internshipTitle(title), title);
+  for (const title of ["Associate", "International Sales Lead", "Cooperative Manager"]) assert.ok(!internshipTitle(title), title);
+});
+
+// TikTok fills its cards from the account, in the account's order: a card
+// that already names a saved employer is that job's, not the job at its
+// position.
+test("work cards the site already named keep their own jobs beside an internship list", () => {
+  const worked = profileSchema.parse({
+    ...profile,
+    work: [
+      { organization: "Acme", title: "Associate", location: "Blacksburg, VA", startDate: "2026-03", endDate: "", details: "" },
+      { organization: "Beta Works", title: "Analyst", location: "Remote", startDate: "2025-03", endDate: "2025-12", details: "" },
+      { organization: "Contoso", title: "Software Engineer Intern", location: "Roanoke, VA", startDate: "2023-07", endDate: "2023-09", details: "" },
+    ],
+  });
+  const at = (label: string, section: string, index: number, value = "") => field(label, { id: `${section}-${index}-${label}`, section, index, value });
+  const fields = [
+    at("Company name", "Work Experience", 0, "Beta Works"), at("Title", "Work Experience", 0),
+    at("Company name", "Work Experience", 1, "Acme"), at("Title", "Work Experience", 1),
+    at("Company name", "Internship Experience", 0), at("Title", "Internship Experience", 0),
+  ];
+  const values = Object.fromEntries(proposals(fields, worked).map((proposal) => [proposal.fieldId, proposal.value]));
+  assert.equal(values["Work Experience-0-Title"], "Analyst", "the card naming Beta Works takes Beta's title");
+  assert.equal(values["Work Experience-1-Title"], "Associate", "the card naming Acme takes Acme's title");
+  assert.equal(values["Internship Experience-0-Company name"], "Contoso");
+});
+
 // TikTok's month range takes a held job's end only as its picker's Present:
 // left empty, it said "Please enter the full time".
 test("a held job's end in a month range that takes YYYY-MM is Present", () => {
@@ -282,6 +326,16 @@ test("a held job's end in a month range that takes YYYY-MM is Present", () => {
   assert.equal(proposals([end(1)], worked)[0]?.value, "2023-09");
   // A box that names no such format is not given a word it cannot take.
   assert.notEqual(proposals([end(0, { format: undefined })], worked)[0]?.value, "Present");
+});
+
+// "current": false says the end is unknown, not that the job is held.
+test("a job saved as not current is never ended Present", () => {
+  const worked = profileSchema.parse({
+    ...profile,
+    work: [{ organization: "Acme", title: "Associate", location: "Blacksburg, VA", startDate: "2021-03", endDate: "", details: "", current: false }],
+  });
+  const end = field("End date", { id: "end-0", section: "Work Experience", index: 0, format: "YYYY-MM" });
+  assert.notEqual(proposals([end], worked)[0]?.value, "Present");
 });
 
 // UKG Pro filled its job rows from the uploaded resume, its projects among
@@ -1586,6 +1640,18 @@ test("a job row in Telangana takes Andhra Pradesh from a State list that predate
   assert.equal(proposals([current], withWork)[0]?.value, "Telangana");
 });
 
+// A list naming Telangana with its code ("TS - Telangana") holds it: the
+// older state is no answer there.
+test("a State list naming Telangana with a code takes Telangana, not Andhra Pradesh", () => {
+  const work = [{ organization: "Acme", title: "Intern", location: "Hyderabad, Telangana, India", country: "India", details: "", startDate: "2023-07", endDate: "2023-09" }];
+  const withWork = profileSchema.parse({ ...profile, work });
+  const options = ["Andhra Pradesh", "Assam", "TS - Telangana"];
+  const state = field("State", { kind: "select", options, section: "Professional Experience", index: 0 });
+  const proposal = proposals([state], withWork)[0];
+  assert.ok(proposal, "a proposal");
+  assert.equal(pickListOption(proposal, options, (option) => option), "TS - Telangana");
+});
+
 // Workday: "If offered employment, can you show proof that you are legally
 // authorized to work in the U.S.?" was left for a U.S. citizen.
 test("a U.S. citizen can show proof that they are authorized to work in the U.S. if offered employment", () => {
@@ -1625,6 +1691,14 @@ test("a source list with no Other takes Job Board, and the box beside it names A
   assert.equal(proposals([chosen, boards], p).find((item) => item.fieldId === boards.id)?.value, "Other Job Board", "the board list's Other Job Board");
 });
 
+// A native list's value is its option's id ("17"); the text says Job Board.
+test("a Job Board chosen in a list whose values are ids still gets its source named", () => {
+  const p = profileSchema.parse({ ...profile, referralSource: [] });
+  const chosen = field("How did you hear about us?", { kind: "select", options: ["Company Website", "Job Board", "Social Media"], value: "17", valueText: "Job Board" });
+  const specify = field("Please specify", { kind: "text" });
+  assert.equal(proposals([chosen, specify], p).find((item) => item.fieldId === specify.id)?.value, "Application Lane");
+});
+
 // One employer's Greenhouse export-control questions, as combo boxes whose
 // options load when opened.
 test("export-control citizenship questions are answered from the saved citizenships and US status", () => {
@@ -1649,6 +1723,27 @@ test("export-control citizenship questions are answered from the saved citizensh
   assert.equal(proposals([listed], of(["CA", "US"]))[0]?.value, "Yes", "one citizenship outside the list is enough");
   // No saved citizenship: left.
   assert.deepEqual(proposals([listed], profileSchema.parse({ ...profile, citizenships: [], workAuthorization: [] })), []);
+});
+
+// "Not a U.S. Citizen" and "Non-U.S. Citizen" say the status too, and deny it.
+test("a status list's option denying the status is never the citizen's pick", () => {
+  const of = (citizenships: string[], status = "citizen") =>
+    profileSchema.parse({ ...profile, country: "United States of America", citizenships, workAuthorization: [{ country: "US", status, needsSponsorship: false }] });
+  const asked = "Are you a U.S. citizen, a U.S. lawful permanent resident (i.e. green card holder), or a protected individual under 8 U.S.C. Sec. 1324b (e.g. refugee or asylum holder)?";
+  const named = field(asked, { kind: "select", options: ["Not a U.S. Citizen", "Non-U.S. Citizen", "U.S. Citizen", "Not a permanent resident", "U.S. lawful permanent resident", "None of the above"] });
+  assert.equal(proposals([named], of(["US"]))[0]?.value, "U.S. Citizen");
+  assert.equal(proposals([named], of([], "permanent-resident"))[0]?.value, "U.S. lawful permanent resident");
+});
+
+// The list read entry by entry: Guinea is not listed by Equatorial Guinea,
+// and the UK is listed by its short name.
+test("a country list is read by its entries, not by words inside them", () => {
+  const of = (citizenships: string[]) =>
+    profileSchema.parse({ ...profile, country: "United States of America", citizenships, workAuthorization: [{ country: "US", status: "visa", needsSponsorship: true }] });
+  const listed = (list: string) => field(`Are you a citizen of any country that is NOT included in the following list: ${list}?`, { kind: "combobox", options: [] });
+  assert.equal(proposals([listed("Canada, Equatorial Guinea")], of(["GN"]))[0]?.value, "Yes", "Guinea is not Equatorial Guinea");
+  assert.equal(proposals([listed("Canada, UK")], of(["GB"]))[0]?.value, "No", "the UK by its short name");
+  assert.equal(proposals([listed("Canada, People's Republic of China (PRC)")], of(["CN"]))[0]?.value, "No", "China in a longer wording");
 });
 
 test("relocation assistance in a permanent-address request does not infer an address", () => {

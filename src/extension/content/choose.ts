@@ -218,6 +218,14 @@ export async function selectCustom(
       if (element.getAttribute("aria-expanded") !== "true")
         element.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
       await pause(300);
+      // Emptying is a write like any other: a fill paused or superseded
+      // while the list opened leaves the choice as it is.
+      try {
+        assertSafe("Custom selection paused or superseded.");
+      } catch (error) {
+        if (element.getAttribute("aria-expanded") === "true") pressOutside();
+        throw error;
+      }
       const blank = box?.querySelector<HTMLElement>('li.result-selectable[dropdown-index="-1"]');
       if (!blank) throw new Error("No blank entry to empty the list with. Clear it manually.");
       blank.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));

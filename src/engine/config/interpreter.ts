@@ -17,7 +17,7 @@ import {
   type ValueContext,
 } from "../values";
 import { authorizationAnswer } from "../../shared/authorization";
-import { normalize, type Profile } from "../../shared/model";
+import { internshipTitle, normalize, type Profile } from "../../shared/model";
 import { pickOption } from "../../shared/answers";
 import { skillNames } from "../../shared/skill-names";
 import { pickMonth } from "../page/month-picker";
@@ -2932,7 +2932,7 @@ async function fillRowChoice(
     // the saved internships in the one and the other jobs in the other.
     // Row numbers count within that list, as the page-wide fill reads them
     // (shared/matching.ts, internshipSplit).
-    const internshipRow = (row: Profile["work"][number]) => /\b(intern|internship|co ?op)\b/i.test(row.title || "");
+    const internshipRow = (row: Profile["work"][number]) => internshipTitle(row.title);
     if (key === "internships") profile = { ...profile, work: profile.work.filter(internshipRow) };
     else if (key === "experience" && selector.internshipsPath &&
         paths(selector.internshipsPath).some((path) => queryXPathAll(root, path, context).length))
