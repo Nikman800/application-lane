@@ -19,7 +19,7 @@
     {
       "kind": "file",
       "label": "Resume",
-      "fieldPath": "//input[@data-automation-id='file-upload-input-ref'] | //*[@data-automation-id='attachments-FileUpload']//input[@type='file']",
+      "fieldPath": "//input[@data-automation-id='file-upload-input-ref'][not(ancestor::*[contains(@data-fkit-id,'Questionnaire--')])] | //*[@data-automation-id='attachments-FileUpload']//input[@type='file']",
       "labelPath": [
         "ancestor::*[@role='group'][1]//h4",
         "ancestor::*[@role='group'][1]//label"

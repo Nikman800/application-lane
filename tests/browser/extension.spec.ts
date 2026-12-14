@@ -19262,6 +19262,31 @@ test("a form's transcript field gets the applicant's transcript, and the resume 
   expect(await withIt.chosen("resume-file")).not.toBe("Unofficial_Transcript.pdf");
 });
 
+// one employer's Workday: a questionnaire question asks for a transcript
+// through the same upload control as the resume ("file-upload-input-ref"),
+// labelled only by the rich text its wrapper names (aria-labelledby). The
+// resume rule took it for a second Resume, and both were left as duplicates.
+test("a Workday questionnaire's transcript upload gets the transcript, not a second resume", async () => {
+  const question = (fkit: string, label: string, text: string) => `<p><div data-automation-id="formField-" data-fkit-id="secondaryQuestionnaire--${fkit}"><div id="${label}"><div data-automation-id="richText"><p><b>${text}</b><abbr title="required" class="requiredAsterisk">*</abbr></p></div></div><div><div style="width: 100%; max-width: 704px; min-width: 280px;"><div data-automation-id="${fkit}-FileUpload" aria-labelledby="${label}"><div><div data-automation-id="file-upload-drop-zone"><div>Drop files here</div><div><div>or</div><button type="button" aria-describedby="required-description-secondaryQuestionnaire--${fkit}" data-automation-id="select-files" id="secondaryQuestionnaire--${fkit}"><span>Select files</span></button></div></div><input data-automation-id="file-upload-input-ref" type="file" multiple=""></div><div></div></div><span id="required-description-secondaryQuestionnaire--${fkit}">Required</span></div></div></div></p>`;
+  await context.route(`${atsOrigins[0]}/**`, (route) => route.fulfill({
+    contentType: "text/html",
+    body: `<!doctype html><main data-automation-id="applicationPage">
+      <div data-fkit-id="secondaryQuestionnaire--null">
+        ${question("5f5dd9f5d3e91001b0069a1fe3bd0005", "rich-label369", "Upload your most recent unofficial college transcript.")}
+      </div></main>`,
+  }));
+  appConfig.transcriptsDir = await scratch("lane-transcripts-");
+  await writeFile(join(appConfig.transcriptsDir, "Unofficial_Transcript.pdf"), "%PDF-1.4\n% a transcript\n");
+  const page = await context.newPage();
+  await page.goto(`${atsOrigins[0]}/en-US/acme/job/questionnaire-transcript`);
+  await panel.bringToFront();
+  await background(page);
+  await enqueue([page]);
+  await expect.poll(async () => (await state()).applications[0]?.status, { timeout: 40_000 }).toMatch(/ready|awaiting-user/);
+  const chosen = () => page.locator('input[type="file"]').evaluate((input: HTMLInputElement) => input.files?.[0]?.name || "");
+  await expect.poll(chosen, { message: "the questionnaire's transcript upload gets the transcript", timeout: 30_000 }).toBe("Unofficial_Transcript.pdf");
+});
+
 // one employer's Greenhouse form: one transcript for each degree.
 // With only the newest file, the graduate transcript went into the box for
 // the undergraduate one. Each school now has its own.
