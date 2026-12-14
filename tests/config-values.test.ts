@@ -618,3 +618,21 @@ test("a veteran list's OFCCP wording is matched, and No Selection never is", () 
   assert.equal(matchOption(["No"], options, globals), undefined);
   assert.equal(matchOption(["No"], [{ label: "No Selection", value: "" }, { label: "No", value: "n" }], globals)?.label, "No");
 });
+
+test("a school list's abbreviated, capitalised wording matches its own school, never a high school or another campus", () => {
+  const pick = (values: string[], labels: string[]) =>
+    matchOption(values, labels.map((label) => ({ label, value: label })), globals)?.label;
+  assert.equal(
+    pick(["Penn State University", "Penn State Univ"], ["PENN STATE ERIE HIGH SCHOOL", "PENN STATE UNIV (ALL CAMPUSES)"]),
+    "PENN STATE UNIV (ALL CAMPUSES)",
+  );
+  assert.equal(
+    pick(["Virginia Polytechnic Institute and State University"], ["VIRGINIA POLYTECHNIC HIGH SCHOOL", "VIRGINIA POLYTECHNIC INST", "VIRGINIA STATE UNIV"]),
+    "VIRGINIA POLYTECHNIC INST",
+  );
+  assert.equal(
+    pick(["Contoso Polytechnic State University, Riverton", "Contoso Polytechnic State University"], ["CONTOSO STATE POLYTECHNIC UNIV SPRINGFIELD", "CONTOSO POLY STATE UNIVERSITY", "FABRIKAM POLYTECHNICAL COLLEGE"]),
+    "CONTOSO POLY STATE UNIVERSITY",
+  );
+  assert.equal(pick(["Acme State University"], ["ACME STATE HIGH SCHOOL", "ACME STATE UNIV POMONA"]), undefined);
+});

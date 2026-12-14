@@ -51,6 +51,10 @@ export const actionSchema = z
     // the path reaches (a listed name with a note after it, the entry naming
     // the school's state), not the one whose text is exactly the answer.
     rankedPick: z.boolean().optional(),
+    // With rankedPick: only an option the answer's own wording matches is
+    // chosen, never the nearest one (a school list holds other campuses and
+    // high schools of the same name).
+    exactPick: z.boolean().optional(),
     removed: z.boolean().optional(),
     removedTime: z.number().nonnegative().optional(),
     skipOnEmptyValue: z.boolean().optional(),

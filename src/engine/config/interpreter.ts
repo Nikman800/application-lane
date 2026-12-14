@@ -2162,6 +2162,7 @@ async function runAction(
       const text = (element: Element) => (element.textContent || "").replace(/\s+/g, " ").trim();
       const exact = matchOption(values, entries.map((element, at) => ({ label: text(element), value: `entry:${at}` })), globals);
       if (exact) return entries[Number(exact.value.slice(6))];
+      if (action.exactPick) return undefined;
       try {
         return pickOption({ value: values[0] || "", choices: values }, entries, text);
       } catch {

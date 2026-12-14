@@ -154,6 +154,9 @@ function historyValue(
   if (key === "county") return row.county || undefined;
   if (/^(postal_code|zip|zip_code)$/.test(key)) return row.postalCode || undefined;
   if (key === "country") return row.country || undefined;
+  // SuccessFactors' "Education/Qualification Type": a degree from a college
+  // or university is "College" in that list.
+  if (key === "school_type") return context.collection === "education" && row.title.trim() && !/\b(ged|high school|diploma|certificate)\b/i.test(row.title) ? "College" : undefined;
   if (key === "reason_for_leaving") return row.reasonForLeaving || undefined;
   // Stripped of what a site refuses: SmartRecruiters' experience Description
   // says "This field cannot contain following characters: ;". A comma reads the same in a list of duties.
@@ -685,7 +688,12 @@ export function selectorValues(
   // list's other schools that share its words are not among them.
   if (selector.value === undefined && context.collection === "education" && /^(name|school)$/.test(selector.valueKey || key) && values.length) {
     const city = (row?.location || "").split(",")[0].trim();
-    values = unique([...values, ...values.flatMap(schoolNames), ...(city ? [`${values[0]} ${city}`, `${values[0]} ${city} Campus`] : [])]);
+    // Its first two words too, as written and as a list shortens them: one
+    // SuccessFactors list finds its "<STATE> POLY STATE UNIVERSITY" only for
+    // the shortened "<State> Poly", and nothing for "<State> Polytechnic".
+    const shortened: Record<string, string> = { california: "Cal", polytechnic: "Poly", university: "Univ", institute: "Inst" };
+    const firstTwo = [values[0], ...values.flatMap(schoolNames)].map((name) => name.split(",")[0].trim().split(/\s+/)).filter((words) => words.length >= 3).map((words) => words.slice(0, 2));
+    values = unique([...values.slice(0, 2), ...firstTwo.flatMap((words) => [words.map((word) => shortened[word.toLowerCase()] || word).join(" "), words.join(" ")]), ...values, ...values.flatMap(schoolNames), ...(city ? [`${values[0]} ${city}`, `${values[0]} ${city} Campus`] : [])]);
   }
   // The country a region answer is read in: the row's own place for a
   // school or job, else the applicant's.
@@ -763,6 +771,31 @@ export function expandAliases(
 
 export type OptionValue = { label: string; value: string };
 
+const schoolAbbreviations: Record<string, string> = { univ: "university", inst: "institute", calif: "california", cal: "california", poly: "polytechnic" };
+const notCollege = /\b(high school|academy|hospital|county|elementary|middle school|preparatory)\b/i;
+const schoolTokens = (text: string) =>
+  normalize(text.replace(/\([^()]*\)/g, " "))
+    .split(" ")
+    .map((token) => schoolAbbreviations[token] || token)
+    .filter((token) => token && !/^(the|of|and|at)$/.test(token));
+function schoolWordingMatches(label: string, value: string): boolean {
+  const written = normalize(label.replace(/\([^()]*\)/g, " ")).split(" ");
+  // Only a list that abbreviates: a spelled-out name is the other stages'.
+  if (!written.some((token) => token in schoolAbbreviations)) return false;
+  if (notCollege.test(label) && !notCollege.test(value)) return false;
+  const option = schoolTokens(label);
+  if (option.length < 2) return false;
+  for (const wanted of [value, value.split(",")[0]].map(schoolTokens)) {
+    if (wanted.length < 2) continue;
+    if (wanted.join(" ") === option.join(" ")) return true;
+    // "VIRGINIA POLYTECHNIC INST" for "... Institute and State University".
+    if (option.length >= 3 && wanted.length > option.length && option.every((token, at) => wanted[at] === token) &&
+        wanted.slice(option.length).every((token) => /^(state|university|college|institute)$/.test(token)))
+      return true;
+  }
+  return false;
+}
+
 export function matchOption(
   requested: string[],
   options: OptionValue[],
@@ -826,6 +859,12 @@ export function matchOption(
     // containment cannot establish a school, degree, country or status.
     // A list's empty choice is no sentence: "No Selection" begins with "No"
     // and was taken for it (one employer's Veteran Status).
+    // A school list's shortened wording ("VIRGINIA POLYTECHNIC INST", "CAL
+    // POLY STATE UNIVERSITY", "PENN STATE UNIV (ALL CAMPUSES)"): the same
+    // school once the abbreviations are written out and a note after it is
+    // left off. The school's campus after a comma may be left off too, but
+    // another campus ("... UNIV POMONA") and a high school are never it.
+    (option, value) => schoolWordingMatches(option.label, value),
     (option, value) => /^(yes|no)$/i.test(value.trim()) &&
       !/^(no selection|none selected|no answer)$/i.test(normalize(option.label)) &&
       plainStance(value, option.label, question),

@@ -17626,6 +17626,114 @@ test("a location search that finds nothing is closed, so the rest of the form st
   expect(await page.locator("#_systemfield_resume").evaluate((input: HTMLInputElement) => input.files?.[0]?.name || "")).toMatch(/\.pdf$/);
 });
 
+// SuccessFactors' Education/Qualifications rows (issue report): each row has
+// a Type list, a Country list that draws only its first 50 countries until
+// something is typed, a State/Province list and a School list that both stay
+// disabled until the one before is chosen, and an "If other" School box.
+test("SuccessFactors education rows set their Country, then State, then School, and a university row is College", async () => {
+  test.setTimeout(180000);
+  await ui({
+    type: "API",
+    path: "/v1/profile",
+    method: "PUT",
+    body: {
+      ...profile,
+      country: "United States of America",
+      state: "Arizona",
+      education: [
+        { organization: "Penn State University", title: "Master of Science", fieldOfStudy: "Computer Science", startDate: "2025-08", endDate: "2027-05", location: "State College, PA", details: "" },
+        { organization: "Virginia Tech", title: "Bachelor of Science", fieldOfStudy: "Computer Science", startDate: "2021-08", endDate: "2025-05", location: "Blacksburg, VA", details: "" },
+        { organization: "Fabrikam College", title: "Bachelor of Science", fieldOfStudy: "Computer Science", startDate: "2020-08", endDate: "2024-05", location: "", details: "" },
+      ],
+      work: [],
+    },
+  });
+  await context.route(`${sapsfOrigin}/**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><title>Career Opportunities: Apply for Software Engineer (7001)</title><main>
+        <div id="125:section" class="rcmFormSection row">
+          <h2 class="sectionTitle"><button id="125:topBar" class="topBar rcmFormSectionTopBar"><span>Education/Qualifications</span></button></h2>
+          <div id="eduRows"></div>
+          <div id="125:_addRowBtn" role="button" title="Add new row" class="addRowButton">Add</div>
+        </div>
+      </main><script>
+        const field = (label, cls, disabled) => '<div class="RCMFormField"><label class="rcmFormFieldLabel"><span class="requiredField">*</span>&nbsp;' + label + '</label><div class="fieldComponentInput"><input type="text" role="combobox" placeholder="No Selection" title="' + label + '" aria-label="' + label + '" class="rcmpaginatedselectinput rcmpaginatedselectitem rcmpaginatedselect_accessible ' + cls + '"' + (disabled ? ' disabled' : '') + '></div></div>';
+        const text = (label, cls) => '<div class="RCMFormField"><label class="rcmFormFieldLabel">' + label + '</label><div class="fieldComponentInput"><input type="text" class="' + cls + '"></div></div>';
+        // Only the first 50 options draw until something is typed.
+        const countries = ['No Selection', ...Array.from({ length: 60 }, (_, i) => 'Aland ' + String(i).padStart(2, '0')), 'United Kingdom', 'United States', 'United States Minor Outlying Islands'];
+        const states = { 'United States': ['No Selection', 'AK', 'AL', 'AZ', 'PA', 'TX', 'VA'] };
+        // As the real list words its schools: abbreviated, capitalised, with high schools beside.
+        const schools = { PA: ['No Selection', 'PENN STATE ERIE HIGH SCHOOL', 'PENN STATE UNIV (ALL CAMPUSES)'], VA: ['No Selection', 'VIRGINIA POLYTECHNIC HIGH SCHOOL', 'VIRGINIA POLYTECHNIC INST', 'VIRGINIA STATE UNIV'] };
+        const attach = (input, options, lazy) => {
+          const draw = () => {
+            document.querySelector('ul.sf-list-select')?.remove();
+            const typed = input.value.toLowerCase();
+            const all = options();
+            const shown = (typed ? all.filter((n) => n.toLowerCase().includes(typed)) : lazy ? all.slice(0, 50) : all);
+            const list = document.createElement('ul');
+            list.className = 'sf-list-select';
+            list.setAttribute('role', 'listbox');
+            for (const name of shown) {
+              const item = document.createElement('li');
+              item.setAttribute('role', 'option');
+              item.innerHTML = '<a role="menuitem" title="' + name + '">' + name + '</a>';
+              item.querySelector('a').addEventListener('click', () => {
+                input.value = name === 'No Selection' ? '' : name;
+                input.dataset.picked = name;
+                list.remove();
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+              });
+              list.append(item);
+            }
+            document.body.append(list);
+          };
+          input.addEventListener('click', () => { if (!input.disabled) draw(); });
+          ['keyup', 'input'].forEach((type) => input.addEventListener(type, (event) => { if (event.key !== 'Escape' && input.value && !input.disabled) draw(); }));
+        };
+        document.getElementById('125:_addRowBtn').addEventListener('click', () => {
+          const row = document.createElement('div');
+          row.className = 'layoutWrapper row rcmSectionComponent rowBreak';
+          row.innerHTML = field('Education/Qualification Type', 'eduType')
+            + field('Education/Qualification Country', 'eduCountry')
+            + field('Education/Qualification State/Province', 'eduState', true)
+            + text('Education/Qualification City', 'eduCity')
+            + field('School/Institution Name', 'eduSchool', true)
+            + text('If other, enter School/Institution Name', 'eduOther');
+          document.getElementById('eduRows').append(row);
+          const q = (cls) => row.querySelector('.' + cls);
+          attach(q('eduType'), () => ['No Selection', 'College', 'Community', 'GED', 'Highschool', 'Other', 'Postgraduate', 'TechnicalCollege']);
+          attach(q('eduCountry'), () => countries, true);
+          attach(q('eduState'), () => states[q('eduCountry').dataset.picked] || ['No Selection']);
+          attach(q('eduSchool'), () => schools[q('eduState').dataset.picked] || ['No Selection']);
+          q('eduCountry').addEventListener('change', () => { q('eduState').disabled = !q('eduCountry').dataset.picked || q('eduCountry').dataset.picked === 'No Selection'; });
+          q('eduState').addEventListener('change', () => { q('eduSchool').disabled = !q('eduState').dataset.picked || q('eduState').dataset.picked === 'No Selection'; });
+        });
+        for (let i = 0; i < 3; i++) document.getElementById('125:_addRowBtn').click();
+      </script>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${sapsfOrigin}/portalcareer?company=fixture`);
+  await enqueue([page]);
+  await expect(page.locator(".eduSchool").nth(0), "an education row's School is chosen once its Country and State are set").toHaveAttribute("data-picked", "PENN STATE UNIV (ALL CAMPUSES)", { timeout: 120000 });
+  await expect(page.locator(".eduSchool").nth(1), "a school listed abbreviated is chosen, never a high school or another school").toHaveAttribute("data-picked", "VIRGINIA POLYTECHNIC INST", { timeout: 60000 });
+  await expect(page.locator(".eduCountry").nth(0), "an education row's Country is typed and chosen from the filtered list").toHaveAttribute("data-picked", "United States");
+  await expect(page.locator(".eduState").nth(0), "an education row's State/Province is its school's two-letter code").toHaveAttribute("data-picked", "PA");
+  await expect(page.locator(".eduType").nth(0), "a university row's Education/Qualification Type is College").toHaveAttribute("data-picked", "College");
+  await expect(page.locator(".eduType").nth(1)).toHaveAttribute("data-picked", "College");
+  await expect(page.locator(".eduType").nth(2)).toHaveAttribute("data-picked", "College");
+  await expect(page.locator(".eduCountry").nth(1)).toHaveAttribute("data-picked", "United States");
+  await expect
+    .poll(async () => (await state()).applications[0].status, { timeout: 120000 })
+    .toMatch(/^(ready|awaiting-user|failed)$/);
+  // A school whose State is not known leaves its disabled School list alone,
+  // and its name is not written into the "If other" box.
+  await expect(page.locator(".eduSchool").nth(2)).toBeDisabled();
+  await expect(page.locator(".eduOther").nth(0), "the School list's choice leaves If other empty").toHaveValue("");
+  await expect(page.locator(".eduOther").nth(2), "a school is not written into If other while its list is disabled").toHaveValue("");
+});
+
 test("SuccessFactors uploads the resume through its dialog and fills rows it adds", async () => {
   // Each search the list cannot answer waits out its pick (5s), on every pass.
   test.setTimeout(180000);
