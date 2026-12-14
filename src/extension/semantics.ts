@@ -777,7 +777,11 @@ export function staleFileList(element: Control): boolean {
     scope = parent;
   }
   const text = ((scope as HTMLElement).innerText || scope.textContent || "").replace(/\s+/g, " ");
-  if ([...element.files].some((file) => text.includes(file.name))) return false;
+  // Workable draws the name wrapped over two spans ("Alex_Rivera_" /
+  // "Resume.pdf") and names it in its chip's buttons ("delete Alex…pdf"):
+  // either is the file shown.
+  const shown = (text + " " + [...scope.querySelectorAll("[aria-label]")].map((node) => node.getAttribute("aria-label")).join(" ")).replace(/\s+/g, "");
+  if ([...element.files].some((file) => shown.includes(file.name.replace(/\s+/g, "")))) return false;
   return /\b(choose|select|attach|upload|replace) (a )?files?\b|\bdrag (and|&) drop\b/i.test(text);
 }
 

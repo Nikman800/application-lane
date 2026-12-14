@@ -10592,7 +10592,7 @@ test("a Workable entry is saved with its date box left first, so no unsaved chan
 // mandatory field".
 test("a Workable resume dropzone that asks for a file again gets the resume, though its hidden input still holds an old one", async () => {
   await context.route(`${workableOrigin}/acme/j/DROP456CD/apply**`, (route) => route.fulfill({ contentType: "text/html",
-    body: `<!doctype html><title>Apply</title><style>.styles--1lKzl{position:absolute;width:1px;height:1px;clip:rect(0,0,0,0);overflow:hidden}</style>
+    body: `<!doctype html><title>Apply</title><style>.styles--1lKzl{position:absolute;width:1px;height:1px;clip:rect(0,0,0,0);overflow:hidden}[data-id=filename] span{display:block}</style>
       <main><form data-ui="application-form">
       <label for="firstname">First name</label><input id="firstname" name="firstname">
       <div class="styles--2mJeY"><div class="styles--3IYUq"><div class="styles--3aPac"><span class="styles--1-9tY"><span><strong>*</strong></span><span><span id="RES_label"><strong>Resume</strong></span></span></span>
@@ -10606,7 +10606,9 @@ test("a Workable resume dropzone that asks for a file again gets the resume, tho
         input.addEventListener('change', () => {
           if (!input.files[0]) return;
           window.uploads.push(input.files[0].name);
-          zone.querySelector('.names').textContent = input.files[0].name;
+          // The name wrapped over two spans, as Workable draws it.
+          const name = input.files[0].name, cut = Math.max(1, name.length - 10);
+          zone.querySelector('.names').innerHTML = '<div data-id="filename"><span>' + name.slice(0, cut) + '</span><span>' + name.slice(cut) + '</span></div>';
           zone.querySelector('.prompt').innerHTML = '<label for="input_files_input_RES">Replace file</label> <span>or drag and drop here</span>';
         });
         // The upload removed (its chip's ×) or lost: the dropzone asks
@@ -10624,6 +10626,14 @@ test("a Workable resume dropzone that asks for a file again gets the resume, tho
   await page.evaluate(() => (window as any).lose());
   await enqueue([page]);
   await expect.poll(() => page.evaluate(() => (window as any).uploads.length), { message: "the dropzone takes the resume again", timeout: 60000 }).toBe(2);
+  // Shown again, it is uploaded: a further fill leaves it.
+  const app = async () => (await state()).applications.find((item: { url: string }) => item.url.includes("DROP456CD"));
+  await expect.poll(async () => (await app())?.attempts.at(-1)?.completedAt, { timeout: 30000 }).toBeTruthy();
+  const before = (await app()).attempts.length;
+  await enqueue([page]);
+  await expect.poll(async () => (await app()).attempts.length, { timeout: 30000 }).toBeGreaterThan(before);
+  await expect.poll(async () => (await app()).attempts.at(-1)?.completedAt, { timeout: 45000 }).toBeTruthy();
+  expect(await page.evaluate(() => (window as any).uploads.length), "a resume the dropzone shows is not uploaded again").toBe(2);
   await page.close();
 });
 
