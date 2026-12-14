@@ -753,6 +753,34 @@ function uploaderScope(element: HTMLInputElement) {
   return scope;
 }
 
+// A hidden file input still holding a file its own uploader no longer shows.
+// Workable's dropzone keeps its input out of sight and draws the upload
+// itself; once the upload is removed (its chip's ×) or lost, the dropzone
+// asks again ("Choose file or drag and drop here") while the input keeps the
+// file it was given. Read from the input, the resume looked uploaded, the
+// fill left it, and Submit was refused: "Please complete this mandatory
+// field".
+export function staleFileList(element: Control): boolean {
+  if (!(element instanceof HTMLInputElement) || element.type !== "file" || !element.files?.length) return false;
+  const style = element.ownerDocument.defaultView?.getComputedStyle(element);
+  const box = element.getBoundingClientRect();
+  const hidden = style?.display === "none" || style?.visibility === "hidden" || style?.opacity === "0" || box.width * box.height <= 4;
+  if (!hidden) return false;
+  // The uploader's own few levels, as currentFileName reads them.
+  let scope: Element = element;
+  for (
+    let parent = element.parentElement, depth = 0;
+    parent && depth < 4 && !parent.matches("body,html,form");
+    parent = parent.parentElement, depth++
+  ) {
+    if (parent.querySelectorAll('input[type="file"]').length !== 1) break;
+    scope = parent;
+  }
+  const text = ((scope as HTMLElement).innerText || scope.textContent || "").replace(/\s+/g, " ");
+  if ([...element.files].some((file) => text.includes(file.name))) return false;
+  return /\b(choose|select|attach|upload|replace) (a )?files?\b|\bdrag (and|&) drop\b/i.test(text);
+}
+
 // Sites that keep an uploaded document server-side show its name beside an
 // empty file input (iCIMS "current file"). That is an existing document.
 export function currentFileName(element: Control): string {

@@ -10584,6 +10584,49 @@ test("a Workable entry is saved with its date box left first, so no unsaved chan
   await page.close();
 });
 
+// one employer's Workable form: the Resume dropzone keeps its file input out
+// of sight (a clipped 1×1 box) and draws the upload itself. Once the upload
+// was removed or lost, the dropzone asked again ("Choose file or drag and
+// drop here") while the input still held the earlier file, so the resume
+// read as uploaded, was left, and Submit was refused: "Please complete this
+// mandatory field".
+test("a Workable resume dropzone that asks for a file again gets the resume, though its hidden input still holds an old one", async () => {
+  await context.route(`${workableOrigin}/acme/j/DROP456CD/apply**`, (route) => route.fulfill({ contentType: "text/html",
+    body: `<!doctype html><title>Apply</title><style>.styles--1lKzl{position:absolute;width:1px;height:1px;clip:rect(0,0,0,0);overflow:hidden}</style>
+      <main><form data-ui="application-form">
+      <label for="firstname">First name</label><input id="firstname" name="firstname">
+      <div class="styles--2mJeY"><div class="styles--3IYUq"><div class="styles--3aPac"><span class="styles--1-9tY"><span><strong>*</strong></span><span><span id="RES_label"><strong>Resume</strong></span></span></span>
+        <div data-role="dropzone"><div><div data-role="preview"><label for="input_files_input_RES"></label></div><div class="names"></div></div>
+          <div class="prompt"><label tabindex="0" role="button" for="input_files_input_RES" id="description_input_RES">Choose file</label> <span>or drag and drop here</span></div>
+          <input data-ui="resume" tabindex="-1" id="input_files_input_RES" type="file" aria-labelledby="RES_label description_input_RES" accept=".pdf,.doc,.docx,.odt,.rtf,application/pdf" class="styles--1lKzl" required></div></div></div></div>
+      </form></main><script>
+        const input = document.getElementById('input_files_input_RES');
+        const zone = document.querySelector('[data-role="dropzone"]');
+        window.uploads = [];
+        input.addEventListener('change', () => {
+          if (!input.files[0]) return;
+          window.uploads.push(input.files[0].name);
+          zone.querySelector('.names').textContent = input.files[0].name;
+          zone.querySelector('.prompt').innerHTML = '<label for="input_files_input_RES">Replace file</label> <span>or drag and drop here</span>';
+        });
+        // The upload removed (its chip's ×) or lost: the dropzone asks
+        // again, and its input keeps the file.
+        window.lose = () => {
+          zone.querySelector('.names').textContent = '';
+          zone.querySelector('.prompt').innerHTML = '<label tabindex="0" role="button" for="input_files_input_RES">Choose file</label> <span>or drag and drop here</span>';
+        };
+      </script>` }));
+  const page = await context.newPage();
+  await page.goto(`${workableOrigin}/acme/j/DROP456CD/apply/`);
+  await enqueue([page]);
+  await expect.poll(() => page.evaluate(() => (window as any).uploads.length), { timeout: 60000 }).toBe(1);
+  await expect.poll(async () => (await state()).applications.find((app: { url: string }) => app.url.includes("DROP456CD"))?.status, { timeout: 30000 }).toMatch(/awaiting-user|ready/);
+  await page.evaluate(() => (window as any).lose());
+  await enqueue([page]);
+  await expect.poll(() => page.evaluate(() => (window as any).uploads.length), { message: "the dropzone takes the resume again", timeout: 60000 }).toBe(2);
+  await page.close();
+});
+
 // one employer's Greenhouse form:
 // every employment row asks "Current role", and with no row told apart the
 // boxes were one field asked three times and all were left.
