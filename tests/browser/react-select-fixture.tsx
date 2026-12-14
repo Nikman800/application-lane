@@ -128,6 +128,27 @@ function RiotForm() {
   );
 }
 
+// Greenhouse's job-boards status question: its six statuses are held by the
+// select and drawn only while it is open.
+function StatusForm() {
+  const [values, setValues] = useState<Record<string, Option | null>>({});
+  const set = (key: string) => (option: Option | null) => setValues((current) => ({ ...current, [key]: option }));
+  useEffect(() => {
+    (window as any).selected = Object.fromEntries(Object.entries(values).map(([key, option]) => [key, option?.label || ""]));
+  }, [values]);
+  return (
+    <main>
+      <h1>Research Intern</h1>
+      <form onSubmit={(event) => { event.preventDefault(); (window as any).submissions++; }}>
+        <label>Email<input name="email" /></label>
+        <Select id="question_19574256008" required label="What is your current work authorization status in the United States?" value={values.status || null} onChange={set("status")}
+          options={["U.S. Citizen or U.S. Permanent Resident (Green Card Holder)", "H-1B Visa", "F-1 Student Visa (OPT/CPT)", "TN Visa", "Other sponsorship needed now or in the future", "Not currently authorized to work in the U.S."].map((label, i) => option(label, i, "s"))} />
+        <p>Applicants must be authorized to work for any employer in the United States. We are unable to sponsor.</p>
+      </form>
+    </main>
+  );
+}
+
 function Form() {
   const [values, setValues] = useState<Record<string, Option | null>>({});
   const countryMode = new URLSearchParams(window.location.search).get("country");
@@ -224,4 +245,4 @@ function Form() {
 }
 
 (window as any).submissions = 0;
-createRoot(document.getElementById("root")!).render(new URLSearchParams(window.location.search).get("riot") ? <RiotForm /> : <Form />);
+createRoot(document.getElementById("root")!).render(new URLSearchParams(window.location.search).get("status") ? <StatusForm /> : new URLSearchParams(window.location.search).get("riot") ? <RiotForm /> : <Form />);

@@ -516,17 +516,77 @@ export function noteAiFilled(app: Application, label: string, value: string, cau
 // anything is sent to the model. Empty, unprotected fields only; locks are
 // bound to the page as in any fill.
 async function ruleAnswers(app: Application, tabId: number, profile: Profile) {
+  // A list the pass read open takes its pick through the page's own
+  // component, which accepts writes only from a fill in progress: the pass
+  // is one, as a reviewed fill is (operation raised, status "filling"), only
+  // when it has such a pick to write, and the status is put back after.
+  const prior = { status: app.status, note: app.note };
+  let raised: number | undefined;
+  const raise = async () => {
+    if (raised === undefined) {
+      app.operation++;
+      raised = app.operation;
+      touch(app, "filling", "Filling what the profile answers…");
+      await persist();
+    }
+    return raised;
+  };
+  try {
+    return await ruleAnswersPass(app, tabId, profile, raise);
+  } finally {
+    if (raised !== undefined && app.operation === raised) {
+      if (app.status === "filling") touch(app, prior.status, prior.note);
+      await broadcast(app, "PAUSE");
+      await persist();
+    }
+  }
+}
+async function ruleAnswersPass(app: Application, tabId: number, profile: Profile, raise: () => Promise<number>) {
   let written = 0;
-  const operation = app.operation;
+  let operation = app.operation;
+  const readIds = new Set<string>();
   const captured = await inspectTab(tabId);
   for (const frame of captured.frames) {
     if (!alive(app, operation)) break;
+    // A list that shows its options only once opened, which the fill left
+    // closed (opening a react-select one got in the way of its own picks),
+    // is read now that the fill is over, so a rule that chooses among the
+    // site's own options can: Greenhouse's "What is your current work
+    // authorization status in the United States?" was left with "Your
+    // profile has no answer for it yet" for a U.S. citizen, its six statuses
+    // never read. Nothing is chosen while reading.
+    const closed = frame.observation.fields.filter(
+      (field) => !field.value && !field.protected && !field.options.length && /combobox|listbox/.test(field.kind),
+    );
+    const answered = new Set(proposals(closed, profile).map((proposal) => proposal.fieldId));
+    const unread = closed.filter((field) => !answered.has(field.id));
+    if (unread.length && !draftOnlySite(frame.observation.url)) {
+      optionReads.add(app.id);
+      const read: { id: string; options: string[] }[] = await frameCall(app, frame.frameId, {
+        type: "BIND",
+        documentId: frame.observation.documentId,
+        locks: bg.locks[app.id] || [],
+        replaceSiteValues: false,
+      })
+        .then(() => frameCall(app, frame.frameId, { type: "OPTIONS", documentId: frame.observation.documentId, fieldIds: unread.map((field) => field.id) }))
+        .catch(() => [])
+        .finally(() => optionReads.delete(app.id));
+      for (const { id, options } of Array.isArray(read) ? read : []) {
+        const field = unread.find((candidate) => candidate.id === id);
+        if (field && Array.isArray(options) && options.length) {
+          field.options = options.filter((option) => typeof option === "string").slice(0, 300);
+          readIds.add(field.id);
+        }
+      }
+      if (!alive(app, operation)) break;
+    }
     const fields = new Map(frame.observation.fields.map((field) => [field.id, field]));
     const plan = proposals(frame.observation.fields, profile).filter((proposal) => {
       const field = fields.get(proposal.fieldId);
       return field && !field.value && !field.protected;
     });
     if (!plan.length) continue;
+    if (plan.some((proposal) => readIds.has(proposal.fieldId))) operation = await raise();
     await frameCall(app, frame.frameId, { type: "BIND", documentId: frame.observation.documentId, locks: bg.locks[app.id] || [], replaceSiteValues: false });
     await frameCall(app, frame.frameId, { type: "RESUME", documentId: frame.observation.documentId });
     const applied = await applyFrame(app, frame, plan, operation);

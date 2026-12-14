@@ -22215,6 +22215,50 @@ test("Microsoft's Work Authorization section, drawn once a location is picked, i
   await expect(page.locator("#input-49")).toHaveValue("No", { timeout: 60_000 });
 });
 
+// Greenhouse's job-boards form draws a react-select whose options exist only
+// while it is open. The fill leaves lists closed, so the status question was
+// read with no options and a U.S. citizen's rule had nothing to choose from.
+test("a Greenhouse work authorization status list that shows its options only once opened is read after the fill and answered for a citizen", async () => {
+  // The rule pass that reads the closed lists runs as the first step of the
+  // model's part after a fill, which the suite's default setting leaves off.
+  await ui({ type: "SETTINGS", settings: { concurrency: 4, generationConcurrency: 2, modelFill: "review" } });
+  await ui({
+    type: "API",
+    path: "/v1/profile",
+    method: "PUT",
+    body: { ...profile, workAuthorization: [{ country: "US", status: "citizen", needsSponsorship: false }], citizenships: ["US"], sponsorship: "No" },
+  });
+  const compiled = await build({
+    entryPoints: ["tests/browser/react-select-fixture.tsx"],
+    bundle: true,
+    write: false,
+    format: "iife",
+    define: { "process.env.NODE_ENV": '"production"' },
+  });
+  const greenhouseOrigin = atsOrigins[1];
+  await context.route(`${greenhouseOrigin}/**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<html><body><div id="root"></div><script>${compiled.outputFiles[0].text}</script></body></html>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${greenhouseOrigin}/acme/jobs/status-list?status=1`);
+  await background(page);
+  await enqueue([page]);
+  await expect.poll(async () => (await state()).applications.find((app) => app.url === page.url())?.status, { timeout: 60000 }).toMatch(/awaiting-user|ready/);
+  await expect
+    .poll(async () => page.evaluate(() => (window as any).selected?.status ?? ""), {
+      timeout: 40_000,
+      message: "the status list ends on the citizen option after the fill",
+    })
+    .toBe("U.S. Citizen or U.S. Permanent Resident (Green Card Holder)");
+  await expect(page.locator(".select__single-value")).toHaveText("U.S. Citizen or U.S. Permanent Resident (Green Card Holder)");
+  expect(await page.evaluate(() => (window as any).submissions)).toBe(0);
+  await page.close();
+  await ui({ type: "SETTINGS", settings: { concurrency: 4, generationConcurrency: 2, modelFill: "written" } });
+});
+
 // SmartRecruiters' screening questions: each list
 // is an spl-autocomplete whose menu sits in its shadow root, one root above
 // the box, and whose options draw role="option" in their own shadow roots;
