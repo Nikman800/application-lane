@@ -1348,6 +1348,7 @@ function App() {
                 <option value="wrong-value">Wrong value</option>
                 <option value="field-not-detected">Field not detected</option>
                 <option value="fill-failure">Could not fill</option>
+                <option value="ai-failure">AI failure</option>
                 <option value="upload">Document upload</option>
                 <option value="tab-matching">Tab matching</option>
                 <option value="unexpected-pause">Paused without my input</option>

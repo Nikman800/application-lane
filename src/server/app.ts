@@ -579,6 +579,7 @@ export async function createApp(
               "upload",
               "tab-matching",
               "unexpected-pause",
+              "ai-failure",
               "other",
             ]),
             note: z.string().max(4000),

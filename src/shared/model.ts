@@ -522,7 +522,7 @@ export type Observation = {
   // that keeps the form apart from the posting, usually the posting.
   referrer?: string;
 };
-export const CONTENT_VERSION = "2026-12-14-eightfold-listed-file";
+export const CONTENT_VERSION = "2026-12-14-ai-failure-report";
 export type Proposal = {
   fieldId: string;
   value: string;
@@ -1117,6 +1117,8 @@ export type IssueCategory =
   | "tab-matching"
   // The fill paused, said the applicant had interacted, and they had not.
   | "unexpected-pause"
+  // A question the AI step left, could not answer, or answered wrongly.
+  | "ai-failure"
   | "other";
 export type IssueFrame = {
   url: string;

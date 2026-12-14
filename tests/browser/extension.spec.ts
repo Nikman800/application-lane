@@ -24437,12 +24437,16 @@ test("a screenshot pasted into an issue report is saved beside it", async () => 
   await dialog.getByRole("button", { name: "Paste image" }).click();
   await expect(dialog.getByRole("img", { name: "Screenshot 2" })).toBeVisible();
   await dialog.getByRole("checkbox", { name: /Include this page/ }).check();
+  // A question the AI step failed on is reported as an AI failure.
+  await expect(dialog.getByLabel("What went wrong?").locator("option", { hasText: "AI failure" }), "the report offers AI failure").toHaveCount(1);
+  await dialog.getByLabel("What went wrong?").selectOption("ai-failure");
   await dialog.getByRole("button", { name: "Capture report" }).click();
   // The form closes at once and the report is saved behind it.
   await expect(dialog).toHaveCount(0);
   await expect.poll(async () => (await ui({ type: "API", path: "/v1/issues" }))[0]?.images?.length, { timeout: 15_000 }).toBe(2);
   const reports = await ui({ type: "API", path: "/v1/issues" });
   expect(reports[0].images).toEqual([`${reports[0].id}.image-1.png`, `${reports[0].id}.image-2.png`]);
+  expect(reports[0].category, "the report is saved as an AI failure").toBe("ai-failure");
 });
 
 // A report being written survives a reload of the extension (which reopens
