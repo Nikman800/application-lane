@@ -5,13 +5,20 @@ root="$(git rev-parse --show-toplevel)"
 # a regex as a backspace character, as the fixer's did twice in one session,
 # breaks the pattern without any error. The staged copy is checked.
 bad=0
-for file in $(git diff --cached --name-only --diff-filter=ACMR -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.cjs' '*.json' '*.html' '*.css' '*.md' '*.sh' '*.yml' '*.yaml' '*.txt' .githooks); do
+# One path a line, spaces and all ("Job Notes.md"), never globbed or quoted.
+newline='
+'
+IFS="$newline"
+set -f
+for file in $(git -c core.quotePath=off diff --cached --name-only --diff-filter=ACMR -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.cjs' '*.json' '*.html' '*.css' '*.md' '*.sh' '*.yml' '*.yaml' '*.txt' .githooks); do
   hits="$(git show ":$file" | LC_ALL=C grep -naP '[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]' | cut -d: -f1 | head -5 | tr '\n' ' ')"
   if [ -n "$hits" ]; then
     echo "Commit refused: $file has a control character on line(s) $hits(a \\b or \\x.. written raw by an edit script?)" >&2
     bad=1
   fi
 done
+unset IFS
+set +f
 [ $bad -eq 0 ] || exit 1
 # Refuses a commit that would record the applicant's own details (scripts/leak-check.mjs).
 exec node "$root/scripts/leak-check.mjs" --staged

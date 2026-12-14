@@ -27,7 +27,9 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { QueueSnapshot, QueueSummaryItem } from "../src/shared/model";
 
-export type ShipRequest = { id: string; apps: string[]; reason: string; at: number; pid: number };
+// now: shipped with --now, holding the applicant's fills at once. Each request
+// keeps its own: a ship that joins a running one is not run by the runner's flags.
+export type ShipRequest = { id: string; apps: string[]; reason: string; at: number; pid: number; now?: boolean };
 export type ShipResult = { app: string; ok: boolean; output: string };
 export type ShipDone = { at: number; error?: string; results: ShipResult[] };
 export type ShipState = {
@@ -222,7 +224,7 @@ export function shipCommand(ctx: ShipContext) {
     await phase("building");
     print("Building into the staging folder…");
     await ctx.build();
-    if (!ctx.words.includes("--now")) {
+    if (!batch.some((request) => request.now)) {
       await phase("waiting for the applicant's fills");
       await applicantIdle(new Set(wanted.keys()));
     }
@@ -295,7 +297,7 @@ export function shipCommand(ctx: ShipContext) {
   return async function ship(): Promise<boolean> {
     const reason = flagValues(ctx.words, "--reason")[0] || "repair";
     if (!["repair", "profile", "page"].includes(reason)) throw new Error("--reason is repair, profile or page.");
-    const request: ShipRequest = { id: randomUUID(), apps: positional(ctx.words), reason, at: now(), pid: ctx.pid };
+    const request: ShipRequest = { id: randomUUID(), apps: positional(ctx.words), reason, at: now(), pid: ctx.pid, ...(ctx.words.includes("--now") ? { now: true } : {}) };
     // Every name is checked before anything is built.
     const queue = await ctx.snapshot();
     for (const target of request.apps) ctx.find(queue, target);

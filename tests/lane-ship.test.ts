@@ -257,6 +257,24 @@ test("--now holds the applicant's fills at once, as before", async () => {
   assert.ok(h.events.includes("refill:aaa111"), "--now before the application still names it");
 });
 
+// Each request keeps its own --now: a joined ship's was lost, and the round
+// followed the runner's command line instead.
+test("a waiting request shipped with --now holds at once, whatever the runner's own flags", async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), "lane-ship-"));
+  const joined = { id: "joined", apps: ["bbb222"], reason: "repair", at: T, pid: 2, now: true };
+  await writeFile(join(stateDir, "ship.json"), JSON.stringify({ runner: { pid: 1, since: T, phase: "building" }, pending: [joined], done: {} }));
+  const h = await harness({
+    stateDir,
+    apps: [app("aaa111", "https://a.example/"), app("bbb222", "https://b.example/")],
+    words: ["aaa111"],
+    busySnapshots: 50,
+  });
+  assert.equal(await shipCommand(h.ctx)(), true);
+  assert.ok(!h.lines.some((line) => /Waiting for the applicant's fills/.test(line)), "the --now request is not made to wait");
+  const own = JSON.parse(await readFile(join(stateDir, "ship.json"), "utf8")) as ShipState;
+  assert.ok(own.done.joined?.results.length);
+});
+
 test("fills that keep running past the wait fail the ship with nothing held or swapped", async () => {
   const h = await harness({ apps: [app("aaa111", "https://a.example/")], words: ["aaa111"], busySnapshots: 10_000 });
   await assert.rejects(shipCommand(h.ctx)(), /The applicant's fills kept running for 20 minutes \(busy\)\. Nothing was held or swapped/);

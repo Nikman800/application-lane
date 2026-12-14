@@ -276,9 +276,12 @@ export async function liveCommand(message: { action?: string; applicationId?: st
     const given = JSON.parse(message.data || "{}") as { title?: unknown; postingUrl?: unknown; company?: unknown };
     const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
     const change = { title: text(given.title), postingUrl: text(given.postingUrl), company: text(given.company) };
-    if (!change.title && !change.postingUrl && !change.company) throw new Error("Nothing to change.");
-    await uiMessage({ type: "UPDATE_APP", id: app.id, ...(change.title ? { title: change.title } : {}), ...(change.company ? { company: change.company } : {}), ...(change.postingUrl ? { postingUrl: change.postingUrl } : {}) });
-    return `Changed: ${Object.entries(change).filter(([, value]) => value).map(([key]) => ({ title: "title", postingUrl: "posting link", company: "employer" })[key]).join(", ")}.`;
+    // --posting "" clears a wrong link, as emptying it in the panel does.
+    const clearPosting = typeof given.postingUrl === "string" && !given.postingUrl.trim();
+    if (!change.title && !change.postingUrl && !change.company && !clearPosting) throw new Error("Nothing to change.");
+    await uiMessage({ type: "UPDATE_APP", id: app.id, ...(change.title ? { title: change.title } : {}), ...(change.company ? { company: change.company } : {}), ...(change.postingUrl || clearPosting ? { postingUrl: change.postingUrl || "" } : {}) });
+    const said = Object.entries(change).filter(([, value]) => value).map(([key]) => ({ title: "title", postingUrl: "posting link", company: "employer" })[key]!);
+    return `Changed: ${[...said, ...(clearPosting ? ["posting link cleared"] : [])].join(", ")}.`;
   }
   // As the panel's Mark submitted (the TUI's m).
   if (message.action === "submitted") {

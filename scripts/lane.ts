@@ -882,7 +882,7 @@ if (!run) {
   reload              the extension takes its newest build (not while anything is being filled)
   refresh <application> reload its page, as after a reload (not while it is being filled)
   details <application> [--title "<title>"] [--posting <link>] [--company "<name>"]
-                      change its job title, posting link or employer, as the panel card's edit does
+                      change its job title, posting link or employer, as the panel card's edit does (--posting "" clears the link)
   ship [<application>…] [--reason repair|profile|page] [--now]
                       build, wait (holding nothing) until the applicant's own fills are done, load it
                       between fills, then refill each one (sites in parallel); a second ship while one
