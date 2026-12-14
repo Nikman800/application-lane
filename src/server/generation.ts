@@ -506,9 +506,13 @@ export class GenerationQueue {
         // requirements?") cannot be answered without it.
         const known = this.postings.get(request.applicationId);
         const result = await this.fieldFallback(
-          !request.description.trim() && known
-            ? { ...request, description: [known.title, known.company, known.location, "", known.description].filter((line) => line !== undefined).join("\n").slice(0, 25000) }
-            : request,
+          {
+            ...request,
+            postingLocation: request.postingLocation || known?.location,
+            description: request.description.trim() || !known
+              ? request.description
+              : [known.title, known.company, known.location, "", known.description].filter((line) => line !== undefined).join("\n").slice(0, 25000),
+          },
           forRole(profile, request.roleTitle || request.title),
           controller.signal,
         );

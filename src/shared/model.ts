@@ -571,6 +571,9 @@ export const generationSchema = z.object({
   // only when the posting writes the same name.
   company: z.string().max(300).optional(),
   description: z.string().max(25000),
+  // Structured location read from this application's posting, independent of
+  // its description and of the applicant's address.
+  postingLocation: z.string().max(1000).optional(),
   fields: z.array(fieldSchema).max(250),
   // The pages being filled; one of them may lead to the job posting when
   // the tracked URL does not (an account page, a later application step).

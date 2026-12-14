@@ -216,6 +216,7 @@ export async function draftFieldFallback(
     title: app.title,
     roleTitle,
     company: app.company,
+    postingLocation: app.posting?.location?.slice(0, 1000),
     description: [app.sourceDescription || "", ...captured.frames.map((frame) => frame.observation.description)].join("\n").slice(0, 25000),
     fields,
     questionIds: selected.map((problem) => problem.fieldId),

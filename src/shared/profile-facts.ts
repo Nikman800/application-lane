@@ -99,14 +99,16 @@ function workingAgeQuestion(label: string): boolean {
   return /^are you (of )?(the )?legal (working )?age to work in the (country|location) (in which|where) (this|the) (position|job|role) (will be|is) (based|located)$/.test(q) ||
     /^are you of legal working age in the (country|location) (in which|where) (this|the) (position|job|role) (will be|is) (based|located)$/.test(q);
 }
-function workingAgeAnswer(field: Field, profile: Profile, now: Date): Answer | undefined {
+export function workingAgeEvidence(profile: Profile, now = new Date()): { country: string } | { missing: string } {
   const country = jobCountry(profile);
-  if (!country || !adultWorksIn.has(country)) return;
+  if (!country) return { missing: "The posting's country is unknown." };
+  if (!adultWorksIn.has(country)) return { missing: "Lane has no supported working-age rule for the posting's country." };
   const saved = profile.age18OrOlder.trim().toLowerCase();
   const age = ageInYears(profile.dateOfBirth, now);
-  if (age !== undefined && ((saved === "yes" && age < 18) || (saved === "no" && age >= 18))) return;
+  if (age !== undefined && ((saved === "yes" && age < 18) || (saved === "no" && age >= 18)))
+    return { missing: "The saved age information disagrees." };
   const adult = age !== undefined ? age >= 18 : saved === "yes";
-  return adult ? binary(true, field) : undefined;
+  return adult ? { country } : { missing: "The saved age information does not establish this working-age answer." };
 }
 
 // "Do you intend to return to a degree-seeking program at the conclusion of
@@ -230,7 +232,7 @@ export function profileFactAnswer(field: Field, profile: Profile, now = new Date
   const q = question(field.label);
   if (timeZoneQuestion(field.label)) return timeZoneAnswer(field.label, field.options, profile.timeZone, now);
   if (ageTest(field.label)) return ageAnswer(field, profile, now);
-  if (workingAgeQuestion(field.label)) return workingAgeAnswer(field, profile, now);
+  if (workingAgeQuestion(field.label)) return "country" in workingAgeEvidence(profile, now) ? binary(true, field) : undefined;
   if (returnQuestion(field.label)) return returnAnswer(field, profile, now);
   // "If you are under the age of 18, please list your age. If not
   // applicable, enter N/A." (UKG Pro): an adult enters N/A.

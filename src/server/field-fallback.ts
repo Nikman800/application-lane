@@ -1,4 +1,8 @@
-import { authorizationLines } from "../shared/authorization";
+import globals from "../engine/config/globals.json" with { type: "json" };
+import { askedCountry, authorizationAnswer, authorizationLines } from "../shared/authorization";
+import { graduated, highestRow } from "../shared/education";
+import { locationCountry, type Geography } from "../shared/geography";
+import { workingAgeEvidence } from "../shared/profile-facts";
 import { formatSalary } from "../shared/salary";
 import type {
   DraftProvider,
@@ -24,18 +28,46 @@ const FIELD_FALLBACK_PROMPT = `You map empty structured job-application fields t
 Return JSON only: {"suggestions":[{"fieldId":"q1","value":"exact value","sourceIds":["source-id"]},{"fieldId":"q2","skip":"short reason"}]}.
 
 Rules:
-- Suggest only values explicitly supported by the supplied saved sources. Never guess missing schools, dates, addresses, counts, credentials, choices, or personal details.
+- Answer unfamiliar wording by combining supplied facts with the verified job context when they establish the answer. Use the job's country for questions about this role's location. Never substitute the applicant's home country or guess missing requirements, credentials, intent, documents, or personal details.
 - Each suggestion must cite at least one supplied sourceIds entry that supports it.
 - For a field with options, copy one option exactly into value.
 - Keep values short and suitable for the field. Do not add explanations to value.
 - Use skip when the saved sources do not answer the field or the mapping is uncertain.
-- A legal or eligibility question (criminal record, clearance, agreements, dismissals, relatives, screening) is answered only from a "Legal and eligibility" source that covers it. For a box that asks for an explanation only if something applies, and the source says nothing applies, answer "N/A".
+- For factual eligibility (age, completed education, availability, work authorization), use the saved facts or verified evidence that answer the actual question.
+- For a standalone question asking whether the applicant meets the minimum working age for this role now, return {"fieldId":"q1","check":"workingAge"}. Lane checks the posting's country and saved age information privately. Do not use this check for citizenship, work authorization, proof of age, a specified numerical age, or a question with another condition.
+- For a box that asks for an explanation only if something applies, answer "N/A" if the source says nothing applies and the box does not say to leave it empty.
 - A field with "question" is one box of that question, and its label is one of the choices. Suggest "Yes" for it only when a source says this choice is the applicant's answer to that question as asked; a choice that is true of them in some other sense is skipped. Never tick a box to say none apply.
 - A field with "row" belongs to one entry of a repeated section, a school or a job, and "row" lists what that entry already shows. Answer it only from the saved education or work entry that is the same one (by its name, dates or title), as true of that entry alone: whether one school is still attended says nothing about another. Skip it when no saved entry matches the row.
-- "job", when supplied, is the employer's posting: it says which role this is and what it requires, and it is never a source. A question about this role (whether the applicant meets its basic requirements, how many years of relevant experience they have) is answered by comparing the job with the saved sources, citing the sources that show it; skip it when the job states no requirements or the sources do not settle it.
+- "job" supplies context, rather than a citable fact about the applicant. For a comparison between the applicant and a requirement of this role, cite the saved facts and identify the specific missing premise if they do not settle it.
 - Answer every supplied field exactly once.`;
 
 type Source = { id: string; text: string };
+const geography = globals as Geography;
+const workingAgeSource = "derived.workingAge";
+const workAuthorizationSource = "derived.workAuthorization";
+const ageEligibility = /\b(?:working age|legal age|minimum (?:working )?age|old enough|age requirement)\b/;
+const workAuthorizationQuestion = /\b(?:authori[sz](?:ed|ation) to work|work authori[sz]ation|eligible to work|right to work|permission to work|work rights)\b/;
+
+function workingAgeField(field: Field): boolean {
+  return /^(combobox|select|radio|listbox|text)$/.test(field.kind) && !field.question &&
+    ageEligibility.test(normalize(field.label));
+}
+
+function workingAgeChoice(field: Field, country: string): string | undefined {
+  const label = normalize(field.label);
+  const named = askedCountry(field.label);
+  // These wordings could require something beyond the verified age fact in
+  // the posting's country.
+  if (!/^(?:\d+ )?(?:are you|do you|have you|can you|is the applicant|(?:please )?(?:indicate|select) whether)\b/.test(label) ||
+      !/\b(?:work|working|employment|position|job|role|hiring|hire)\b/.test(label) ||
+      named === undefined || (named && named !== country) ||
+      /\b(?:and|or|not|below|under|younger|too young|maximum|permit|permission|documents?|proof|authori[sz]\w*|sponsor\w*|citizen\w*|residen\w*|will you|birth|birthday|if hired|upon hire|by the|night|alcohol|machinery)\b/.test(label) ||
+      /\d/.test(label.replace(/^\d+ /, "")) || /\?\s*[^*\s]/.test(field.label))
+    return;
+  if (!field.options.length) return "Yes";
+  const yes = field.options.filter((option) => normalize(option) === "yes");
+  return yes.length === 1 ? yes[0] : undefined;
+}
 
 export function fieldFallbackSources(
   profile: Profile,
@@ -87,6 +119,12 @@ export function fieldFallbackSources(
   ][])
     add(`profile.${key}`, label, profile[key]);
   add("profile.workAuthorization", "Work authorization and sponsorship, by country", authorizationLines(profile).join(". "));
+  const country = profile.applyingTo?.country;
+  if (country) {
+    const authorized = authorizationAnswer(profile, country, "workAuthorization");
+    if (authorized) add(workAuthorizationSource, `Authorized to work in the posting's country (${country})`, authorized);
+  }
+  add("derived.highestCompletedDegree", "Highest completed degree", highestRow(profile.education.filter((row) => graduated(row) === true))?.title);
   add("profile.salary", "Expected pay", profile.salary ? formatSalary(profile.salary, true) : "");
   add("profile.availableFrom", "Earliest start", profile.availableFrom === "immediately" ? "Immediately" : profile.availableFrom);
   if (profile.availableFullTime !== undefined)
@@ -155,12 +193,12 @@ export function fieldFallbackSources(
     [/profile\.salary/, /salary|compensation|pay|wage|rate/],
     [
       /profile\.workAuthorization/,
-      /authori[sz]|sponsor|visa|eligible to work|citizen/,
+      /authori[sz]|sponsor|visa|eligible to work|right to work|permission to work|citizen/,
     ],
     [/profile\.age18OrOlder/, /18|age|adult/],
     [/profile\.willingToRelocate/, /relocat/],
     [/profile\.workArrangements/, /on ?site|hybrid|remote|in person|office|work arrangement|work from home/],
-    [/profile\.availableFrom/, /start|begin|notice period|availability|available to join/],
+    [/profile\.availableFrom/, /start|begin|commenc|onboard|notice period|availability|available to join/],
     [/profile\.availableFullTime/, /full time|work hours|hours a week|monday/],
     [/profile\.(gender|pronouns)/, /gender|pronoun|\bsex\b/],
     [/profile\.(ethnicity|hispanic)/, /race|ethnic|hispanic|latin/],
@@ -171,6 +209,9 @@ export function fieldFallbackSources(
   return limited.filter((source) => {
     if (/^(fact|answer)\./.test(source.id)) return true;
     if (/^legal\./.test(source.id)) return fields.some((field) => legalQuestion(`${field.question || ""} ${field.label}`));
+    if (source.id === workAuthorizationSource) return workAuthorizationQuestion.test(context);
+    if (source.id === "derived.highestCompletedDegree")
+      return /educat|school|degree|diploma|credential|qualif|academic/.test(context);
     // A question about the posting's requirements asks about schooling too:
     // "Do you have at least the basic job requirements listed for this
     // position?" was sent without the degree and its graduation date, and
@@ -237,6 +278,9 @@ export async function writeFieldFallback(
   profile: Profile,
   signal: AbortSignal,
 ): Promise<FieldFallbackResult> {
+  const location = request.postingLocation || profile.applyingTo?.location;
+  const country = location ? locationCountry(geography, location) : profile.applyingTo?.country;
+  const contextProfile = { ...profile, applyingTo: { ...profile.applyingTo, location, country } };
   const normal = new Set(proposals(request.fields, profile).map(proposal => proposal.fieldId));
   const fields = request.fields
     // Which legal questions may be asked is the extension's setting; the
@@ -281,7 +325,13 @@ export async function writeFieldFallback(
     }
     return { drafts, warnings: [...new Set(warnings)] };
   }
-  const sources = fieldFallbackSources(profile, fields);
+  const sources = fieldFallbackSources(contextProfile, fields);
+  const age = fields.some(workingAgeField) ? workingAgeEvidence(contextProfile) : undefined;
+  if (age && "country" in age)
+    sources.push({ id: workingAgeSource, text: `The applicant meets the ordinary working-age threshold in the posting's country (${age.country}).` });
+  const legalInstructions = request.legalAnswers === "any"
+    ? "For legal declarations, use any supplied saved source that directly establishes the answer. Never infer a declaration from an unrelated fact or silence."
+    : "For legal declarations (such as criminal record, clearance, agreements, dismissals, relatives, or screening), cite an applicable Legal and eligibility source or an explicit saved answer to that declaration. Use skip if neither is present.";
   const sourceMap = new Map(sources.map((source) => [source.id, source.text]));
   const refs = new Map(fields.map((field, index) => [`q${index + 1}`, field]));
   const exchange: Exchange = { attempts: 0 };
@@ -293,12 +343,12 @@ export async function writeFieldFallback(
       max_tokens: 3000,
       response_format: { type: "json_object" },
       messages: [
-        { role: "system", content: FIELD_FALLBACK_PROMPT },
+        { role: "system", content: `${FIELD_FALLBACK_PROMPT}\n- ${legalInstructions}` },
         {
           role: "user",
           content: JSON.stringify({
-            ...(request.description.trim()
-              ? { job: { title: request.roleTitle || request.title, company: request.company, description: request.description.slice(0, 12000) } }
+            ...(request.description.trim() || location || country
+              ? { job: { title: request.roleTitle || request.title, company: request.company, location, country, description: request.description.slice(0, 12000) } }
               : {}),
             sources,
             fields: [...refs].map(([id, field]) => ({
@@ -348,7 +398,7 @@ export async function writeFieldFallback(
   );
   const drafts = fields.map((field): FieldFallbackDraft => {
     const item = byField.get(field.id) || {};
-    const citedIds = Array.isArray(item.sourceIds)
+    let citedIds = Array.isArray(item.sourceIds)
       ? item.sourceIds.filter(
           (id): id is string => typeof id === "string" && sourceMap.has(id),
         )
@@ -358,6 +408,28 @@ export async function writeFieldFallback(
       typeof item.skip === "string"
         ? item.skip.replace(/\s+/gu, " ").trim().slice(0, 200)
         : "";
+    if (workingAgeField(field)) {
+      const selectedCheck = item.check === "workingAge" || citedIds.includes(workingAgeSource);
+      value = selectedCheck && age && "country" in age ? workingAgeChoice(field, age.country) || "" : "";
+      citedIds = value ? [workingAgeSource] : [];
+      skipReason = value ? "" : age && "missing" in age ? age.missing
+        : selectedCheck ? "The verified working-age fact does not cover the whole question or its choices."
+        : "The question could not be matched to a verified working-age check.";
+    } else if (item.check === "workingAge" || citedIds.includes(workingAgeSource)) {
+      value = "";
+      skipReason = "The verified working-age fact does not answer this question.";
+    }
+    if (value && citedIds.includes(workAuthorizationSource)) {
+      const named = askedCountry(field.label);
+      const label = normalize(field.label);
+      const authorized = authorizationAnswer(contextProfile, country || "", "workAuthorization");
+      if (!country || named === undefined || (named && named !== country) || field.question ||
+          !workAuthorizationQuestion.test(label) || normalize(value) !== normalize(authorized || "") ||
+          /\b(?:and|or|not|proof|documents?|sponsor\w*|temporary|unrestricted|permit|visa|future|expire\w*)\b/.test(label)) {
+        value = "";
+        skipReason = "The saved work authorization for the posting's country does not establish this answer.";
+      }
+    }
     if (field.options.length && value) {
       const option = field.options.find(
         (candidate) => normalize(candidate) === normalize(value),
@@ -434,8 +506,13 @@ export async function writeFieldFallback(
     let caution: string | undefined;
     const asked = `${field.question || ""} ${field.label}`;
     const topics = legalTopics(asked);
-    const answersIt = (id: string) =>
-      id.startsWith("legal.") && (!topics.length || id === "legal.other" || topics.some((topic) => id === `legal.${topic}`));
+    const answersIt = (id: string) => {
+      if (id.startsWith("legal."))
+        return !topics.length || id === "legal.other" || topics.some((topic) => id === `legal.${topic}`);
+      const savedIndex = /^answer\.(\d+)$/.exec(id);
+      const saved = savedIndex && profile.answers[Number(savedIndex[1]) - 1];
+      return Boolean(saved && normalize(saved.question) === normalize(asked) && normalize(saved.answer) === normalize(value));
+    };
     if (
       value &&
       request.legalAnswers !== "any" &&

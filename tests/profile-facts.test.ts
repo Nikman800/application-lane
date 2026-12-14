@@ -169,6 +169,65 @@ test("AI endpoints exclude ordinary profile answers even when an older client re
   assert.deepEqual(written.answers, []);
 });
 
+test("fallback grounds unfamiliar working-age questions in the posting and private age check", async (t) => {
+  const novel = field("Have you reached the minimum working age for this role?", { kind: "combobox", options: [] });
+  const other = field("Do you meet the age requirement for employment at this location?");
+  const combined = field("Are you of working age and able to work nights?");
+  const outside = field("Are you old enough to work in Canada?");
+  const degree = field("Select the most advanced academic credential you have earned", { kind: "select", options: ["Bachelor of Science", "Master of Science"] });
+  const rights = field("Do you have permission to work at this job's location?");
+  const proof = field("Can you show documents establishing your permission to work at this location?");
+  const withAuthorization = profileSchema.parse({ ...profile, workAuthorization: [{ country: "US", status: "authorized" }] });
+  assert.deepEqual(proposals([novel, other, combined, outside, degree, rights, proof], { ...withAuthorization, applyingTo: { country: "US" } }), []);
+
+  const config = configSchema.parse({ endpoint: "http://127.0.0.1:1/v1", model: "fixture", token: "test-token-".repeat(4) });
+  const request = {
+    applicationId: "00000000-0000-4000-8000-000000000001", operation: 1, profileRevision: 1, title: "Engineer", description: "Design software.",
+    url: "https://example.test/job", postingLocation: "San Jose, United States of America",
+  };
+  let prompt = "";
+  let payload: { job: { country?: string; location?: string }; sources: { id: string; text: string }[]; fields: { id: string; label: string }[] };
+  let askForVerifiedAge = true;
+  t.mock.method(globalThis, "fetch", async (_input: unknown, init: RequestInit) => {
+    const { messages } = JSON.parse(String(init.body));
+    prompt = messages[0].content;
+    payload = JSON.parse(messages[1].content);
+    const suggestions = payload.fields.map(({ id, label }) => {
+      if (label === degree.label) return { fieldId: id, value: "Bachelor of Science", sourceIds: ["derived.highestCompletedDegree"] };
+      if (label === rights.label || label === proof.label) return { fieldId: id, value: "Yes", sourceIds: ["derived.workAuthorization"] };
+      return askForVerifiedAge
+        ? { fieldId: id, check: "workingAge" }
+        : { fieldId: id, value: "Yes", sourceIds: ["profile.age18OrOlder"] };
+    });
+    return Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ suggestions }) } }] });
+  });
+
+  const answer = (fields: Field[], postingLocation = request.postingLocation, who = profile, legalAnswers: "details" | "any" = "details") =>
+    writeFieldFallback(config, { ...request, fields, postingLocation, legalAnswers }, who, new AbortController().signal);
+  const known = await answer([novel, other, combined, outside, degree, rights, proof], request.postingLocation, withAuthorization);
+  assert.deepEqual(known.drafts.map((draft) => draft.value), ["Yes", "Yes", "", "", "Bachelor of Science", "Yes", ""]);
+  assert.deepEqual(payload!.job.country, "US");
+  assert.equal(payload!.job.location, request.postingLocation);
+  assert.doesNotMatch(JSON.stringify(payload!), /2000-11-12|date of birth/i);
+  assert.match(known.drafts[0].source || "", /working-age threshold.*US/);
+  assert.match(known.drafts[4].source || "", /Highest completed degree: Bachelor of Science/);
+  assert.match(prompt, /cite an applicable Legal and eligibility source/);
+
+  const unknown = await answer([novel], "Remote");
+  assert.equal(unknown.drafts[0].value, "");
+  assert.equal(unknown.drafts[0].skipReason, "The posting's country is unknown.");
+  assert.ok(!payload!.sources.some(({ id }) => id === "derived.workingAge"));
+  const unsupported = await answer([novel], "Tokyo, Japan");
+  assert.match(unsupported.drafts[0].skipReason || "", /no supported working-age rule/);
+  const conflict = await answer([novel], request.postingLocation, { ...profile, age18OrOlder: "No" }, "any");
+  assert.match(conflict.drafts[0].skipReason || "", /saved age information disagrees/);
+  assert.doesNotMatch(prompt, /cite an applicable Legal and eligibility source/);
+
+  askForVerifiedAge = false;
+  const unverified = await answer([novel], request.postingLocation, { ...profile, age18OrOlder: "Yes" });
+  assert.equal(unverified.drafts[0].value, "", "a bare model Yes citing age alone is not applied");
+});
+
 test("a row's own state asked as Employer State or Province is the row's, by name and code, never the home state", () => {
   const rows = profileSchema.parse({
     firstName: "Alex", lastName: "Rivera", email: "alex@example.test", facts: [], confirmed: true, country: "United States", state: "Virginia",
