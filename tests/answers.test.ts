@@ -27,6 +27,7 @@ import { CHECKING_BUDGET_MS, GenerationQueue, postingReadable, unsupportedClaims
 import { evidenceEntries, heldByOneEntry, supportedBy, talksAboutSources, unclaimed, checkers, verifier, secondCheckAvailable, type Draft, type Verdict } from "../src/server/verify";
 import { configSchema, Store } from "../src/server/store";
 import { questionKey } from "../src/server/draft-checks";
+import { proposals } from "../src/shared/matching";
 
 const field = (label: string, overrides: Partial<Field> = {}): Field => ({
   id: label,
@@ -170,6 +171,47 @@ const request = (fields: Field[]): GenerationRequest => ({
   description: "Build low-latency APIs at Acme with Redis.",
   url: "https://example.test/job",
   fields,
+});
+
+test("the direct fill and both AI paths use the same job discovery source without filling referral names", async (t) => {
+  const exact = field("How did you learn about Acme and this opportunity? (Please include the job board or employee referral name) *");
+  const novel = field("Which job board brought you to this opening?");
+  const referral = field("Please enter the employee referral name.");
+  const referralOnly = field("How did you hear about us? Please enter the employee referral name.");
+  const none = profileSchema.parse({ ...profile, referralSource: [] });
+  const saved = profileSchema.parse({ ...profile, referralSource: ["Fixture Jobs"] });
+  assert.deepEqual(proposals([exact, novel, referral, referralOnly], none).map(({ fieldId, value }) => [fieldId, value]), [[exact.id, "Application Lane"]]);
+  assert.equal(proposals([exact], saved)[0]?.value, "Fixture Jobs");
+
+  const config = configSchema.parse({ endpoint: "http://127.0.0.1:1/v1", token: "synthetic-token-".repeat(4), model: "fixture" });
+  const payloads: { questions?: { id: string; jobDiscoverySource?: string }[]; fields?: { id: string; jobDiscoverySourceId?: string }[]; sources?: { id: string; text: string }[] }[] = [];
+  let source = "Application Lane";
+  t.mock.method(globalThis, "fetch", async (_input: unknown, init: RequestInit) => {
+    const { messages } = JSON.parse(String(init.body));
+    const payload = JSON.parse(messages[1].content);
+    payloads.push(payload);
+    const content = payload.questions
+      ? { answers: payload.questions.map(({ id, jobDiscoverySource }: { id: string; jobDiscoverySource?: string }) => ({
+        fieldId: id, text: jobDiscoverySource ? source : "I was referred by " + source, sources: jobDiscoverySource ? ["jobDiscoverySource"] : [],
+      })) }
+      : { suggestions: payload.fields.map(({ id }: { id: string }) => ({ fieldId: id, value: source, sourceIds: ["profile.referralSource"] })) };
+    return Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(content) } }] });
+  });
+
+  for (const who of [none, saved]) {
+    source = who.referralSource[0] || "Application Lane";
+    const written = await writeAnswers(config, request([exact, novel, referral]), who, { profile: "", preferences: "", guidance: "", warnings: [] }, new AbortController().signal);
+    assert.deepEqual(written.answers.map(({ fieldId, value }) => [fieldId, value]), [[novel.id, source]]);
+    assert.deepEqual(written.withheld, [referral.id]);
+    assert.deepEqual(payloads.at(-1)?.questions?.map((question) => question.jobDiscoverySource), [source, undefined]);
+
+    const fields = [novel, referral].map((f) => ({ ...f, kind: "select" as const, options: ["Application Lane", "Fixture Jobs", "Employee referral"] }));
+    const fallback = await writeFieldFallback(config, request(fields), who, new AbortController().signal);
+    assert.deepEqual(fallback.drafts.map((draft) => draft.value), [source, ""]);
+    assert.deepEqual(payloads.at(-1)?.fields?.map((f) => f.jobDiscoverySourceId), ["profile.referralSource", undefined]);
+    assert.ok(payloads.at(-1)?.sources?.some((entry) => entry.id === "profile.referralSource" && entry.text.endsWith(source)));
+    assert.ok(!fieldFallbackSources(who, [referral]).some((entry) => entry.id === "profile.referralSource"));
+  }
 });
 
 test("the model's answers are grounded, cleaned and fitted before use", async (t) => {

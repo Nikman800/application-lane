@@ -2969,14 +2969,46 @@ function techStackBox(field: Field, fields: Field[], profile: Profile): Answer |
 export const HEARD_DEFAULT = "Application Lane";
 const jobBoards = ["Job Board", "Job Boards", "Online Job Board", "Internet Job Board", "Job Board/Website"];
 const hearQuestion = /\bhow did you (first )?(hear|learn|find out|come to know) (about|of)\b|\bhow you (first )?(heard|learned|found out|came to know) (about|of)\b|\bwhere did you (first )?(hear|learn|find out|see|find)\b|\bhow did you (find|discover|come across)\b|^(source|referral source|recruitment source|candidate source|application source|application source type|how did you hear)$/;
+const discoverQuestion = /\b(?:which|what|name the|enter the|provide the|indicate the) (?:job board|job site|recruiting website|recruitment channel|website or job board)\b|\b(?:where|which channel) (?:you found|you discovered|brought you to|led you to) (?:this|the) (?:opening|opportunity|role|position|job)\b/;
+const referralPerson = /\b(?:referred|referral from|(?:employee )?referral name|referrer(?: s)? name|(?:referral|referrer).{0,25}(?:enter|provide|specify) (?:their |the )?name)\b/;
+const boardOrPerson = /\b(?:job board|job site|website) or (?:an? |the )?(?:employee referral(?: name)?|referrer(?: s)? name)\b|\b(?:employee referral(?: name)?|referrer(?: s)? name) or (?:an? |the )?(?:job board|job site|website)\b/;
+
+export function personReferralQuestion(label: string): boolean {
+  const asked = normalize(label);
+  if (!referralPerson.test(asked)) return false;
+  // A discovery question can accept a board or a referrer. Apply the
+  // exception only when there is a discovery question and a choice of sources.
+  return !((hearQuestion.test(asked) || discoverQuestion.test(asked)) && boardOrPerson.test(asked));
+}
+
+// Broader topic detection scopes evidence for AI. The direct fill keeps its
+// existing wording rules and can leave unfamiliar versions to the model.
+export function jobDiscoveryQuestion(label: string): boolean {
+  const asked = normalize(label);
+  return (hearQuestion.test(asked) || discoverQuestion.test(asked)) && !personReferralQuestion(label);
+}
+
 export function heardSources(profile: Profile): string[] {
   const people = new Set((profile.references || []).map((reference) => normalize(reference.name || "")).filter(Boolean));
   const own = (profile.referralSource || []).map((source) => source.trim()).filter((source) => source && !people.has(normalize(source)));
   return own.length ? own : [HEARD_DEFAULT];
 }
+
+export function mentionsJobSource(value: string, sources: string[]): boolean {
+  const text = ` ${normalize(value)} `;
+  return sources.some((source) => {
+    const name = normalize(source);
+    return name && text.includes(` ${name} `);
+  });
+}
+
 function hearAbout(field: Field, profile: Profile): Answer | "leave" | undefined {
-  const asked = normalize(field.question || field.label);
-  if (!hearQuestion.test(asked) || /\b(referred|referral from|employee referral name|who referred)\b/.test(asked)) return undefined;
+  const asked = field.question || field.label;
+  if (!hearQuestion.test(normalize(asked)) || personReferralQuestion(asked)) return undefined;
+  return jobSourceAnswer(field, profile);
+}
+
+export function jobSourceAnswer(field: Field, profile: Profile): Answer | "leave" | undefined {
   const sources = heardSources(profile);
   const fallback = sources.includes(HEARD_DEFAULT);
   // Riot Games' Greenhouse form names its Other "None of the above /

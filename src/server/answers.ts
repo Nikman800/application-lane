@@ -1,7 +1,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sensitiveQuestion, type DraftProvider, type Field, type GenerationRequest, type Narrative, type Profile } from "../shared/model";
+import { normalize, sensitiveQuestion, type DraftProvider, type Field, type GenerationRequest, type Narrative, type Profile } from "../shared/model";
 import type { Config } from "./store";
 import {
   cliNotice,
@@ -22,9 +22,9 @@ import { expectedGraduation } from "../shared/education";
 // skill answers them: from its master profile, its question guide and its
 // anti-fabrication rules, with logistics taken from the stored preferences.
 
-import { applicationQuestion, fitAnswerLength, logisticsQuestion as logistics, writerLabel } from "../shared/questions";
+import { answerLimitError, applicationQuestion, fitAnswerLength, logisticsQuestion as logistics, writerLabel } from "../shared/questions";
 import { questionTopic } from "../shared/standing";
-import { proposals } from "../shared/matching";
+import { heardSources, jobDiscoveryQuestion, mentionsJobSource, personReferralQuestion, proposals } from "../shared/matching";
 import { withinTime } from "./deadline";
 export { applicationQuestion } from "../shared/questions";
 
@@ -107,6 +107,7 @@ Return ONLY this JSON: {"answers":[{"fieldId":"q1","text":"...","sources":["..."
 - Each text is typed, exactly as written, into the employer's form. It answers the employer, in the applicant's voice. Never write to the applicant, never mention the job text, the posting, the profile or what information you have, and never say what you will or will not claim.
 - A question that asks the applicant to choose from a named set the employer defines (its operating principles, values, products, teams) is skipped unless the job text or the question itself lists that set: never present other words from the posting as a member of it. When the set is listed, choose the member the profile best supports with a concrete example, name it in the employer's own words, and answer.
 - A question you cannot answer truthfully from the profile, preferences and job text gets {"fieldId":"q2","skip":"why, in one short sentence for the applicant"} instead of text. Skip rather than hedge.
+- When a question has "jobDiscoverySource", use that exact name as the whole answer and cite ["jobDiscoverySource"]. It is the first source under the applicant's job discovery policy. It is evidence for where the applicant found the opening, including questions that accept either a job board or a person. Never use a board or professional reference as the name of a person who referred the applicant.
 - Answer only what each question asks. Use the question guide to pick the right story or material for each kind of question (motivation, experience, behavioral, strengths, goals). Add no citizenship, relocation, availability, start date or other logistics to an answer whose question does not ask for them.
 - A question about the applicant's preferences or background facts (what kind of role or opportunity, area of interest, degree or focus area, location, availability) gets a direct answer in one or two sentences: no achievements, projects, numbers or GPA unless the question asks for them.
 - sources: the profile entries (experiences, projects or stories, by title) the answer draws on, or ["preferences"]. For plural examples use multiple relevant real projects. Each sentence about a project must keep its technologies, figures, dates and results with that project: never move a detail of one entry into another, and never add scale, frequency, duration, leadership or results it does not state ("daily", "years of", "led a team"). Follow the anti-fabrication rules. Never add an event, cause or backstory the profile does not state.
@@ -276,6 +277,8 @@ export async function writeAnswers(
     return { answers, warnings: [...new Set(warnings)], withheld, sources, providers, reasons };
   }
   const refs = new Map(fields.map((field, i) => [`q${i + 1}`, field]));
+  const jobSources = heardSources(profile);
+  const discoveryFields = new Set(fields.filter((field) => jobDiscoveryQuestion(field.question || field.label)).map((field) => field.id));
   const graduation = expectedGraduation(profile.education)?.slice(0, 7)
     ?? graduationFor(graduationRule(context.preferences), request.title);
   const exchange: Exchange = { attempts: 0 };
@@ -305,6 +308,7 @@ export async function writeAnswers(
               id,
               label: writerLabel(field),
               required: field.required,
+              ...(discoveryFields.has(field.id) ? { jobDiscoverySource: jobSources[0] } : {}),
               ...(asksForToolList(field.label) ? { note: TOOL_LIST_NOTE } : {}),
               ...(field.maxLength ? { maxLength: field.maxLength } : {}),
               ...(field.maxWords ? { maxWords: field.maxWords } : {}),
@@ -348,6 +352,22 @@ export async function writeAnswers(
       withhold(field, skip ? skip.replace(/[.!]+$/u, "").slice(0, 200) : "the model returned no answer");
       continue;
     }
+    const cited = Array.isArray(item.sources) ? item.sources : [item.source];
+    if (discoveryFields.has(field.id)) {
+      const source = jobSources[0];
+      if (normalize(raw) !== normalize(source) || answerLimitError(source, field)) {
+        withhold(field, "the draft did not match the job source or the field's limits");
+        continue;
+      }
+      sources[field.id] = "Job discovery source";
+      answers.push({ fieldId: field.id, value: source, factIds: [] });
+      if (exchange.via && exchange.model) providers[field.id] = { provider: exchange.via, model: exchange.model, ...(exchange.viaName ? { name: exchange.viaName } : {}) };
+      continue;
+    }
+    if (cited.includes("jobDiscoverySource") || (personReferralQuestion(field.label) && mentionsJobSource(raw, jobSources))) {
+      withhold(field, "a job board does not establish the name of a person who referred you");
+      continue;
+    }
     // A dash used as punctuation becomes a comma. An en dash joining two
     // words or numbers ("Kolmogorov–Arnold", "2023–2024") is part of a name
     // or a range: with a comma there the checker no longer knew the name.
@@ -381,7 +401,6 @@ export async function writeAnswers(
     // Named from the posting as the applicant's own: filled, with a warning.
     if (fromPosting.length) warnings.push(postingClaimWarning(shortLabel(field.label), fromPosting));
     const text = salaryFigure(field.label, field.kind, screened.text) ?? screened.text;
-    const cited = Array.isArray(item.sources) ? item.sources : [item.source];
     const titles = cited.filter((source): source is string => typeof source === "string" && !!source.trim()).slice(0, 5);
     if (titles.length) sources[field.id] = titles.map((source) => source.trim()).join("; ").slice(0, 500);
     if (exchange.via && exchange.model) providers[field.id] = { provider: exchange.via, model: exchange.model, ...(exchange.viaName ? { name: exchange.viaName } : {}) };

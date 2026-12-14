@@ -13,7 +13,7 @@ import type {
 } from "../shared/model";
 import { legalDetailLabels, normalize, type LegalDetailKey } from "../shared/model";
 import { legalQuestion, legalTopics, structuredFallbackField } from "../shared/questions";
-import { proposals } from "../shared/matching";
+import { heardSources, jobDiscoveryQuestion, jobSourceAnswer, mentionsJobSource, personReferralQuestion, proposals } from "../shared/matching";
 import { profileStandingValue } from "../shared/standing";
 import type { Config } from "./store";
 import {
@@ -34,6 +34,7 @@ Rules:
 - Keep values short and suitable for the field. Do not add explanations to value.
 - Use skip when the saved sources do not answer the field or the mapping is uncertain.
 - For factual eligibility (age, completed education, availability, work authorization), use the saved facts or verified evidence that answer the actual question.
+- For a general question asking how the applicant found this opening, use the job source supplied for that field and cite "profile.referralSource". A job board is a valid answer when the employer allows either a board or a referral. A question asking for a person's name needs evidence of that referral; a job board or a reference does not answer it.
 - For a standalone question asking whether the applicant meets the minimum working age for this role now, return {"fieldId":"q1","check":"workingAge"}. Lane checks the posting's country and saved age information privately. Do not use this check for citizenship, work authorization, proof of age, a specified numerical age, or a question with another condition.
 - For a box that asks for an explanation only if something applies, answer "N/A" if the source says nothing applies and the box does not say to leave it empty.
 - A field with "question" is one box of that question, and its label is one of the choices. Suggest "Yes" for it only when a source says this choice is the applicant's answer to that question as asked; a choice that is true of them in some other sense is skipped. Never tick a box to say none apply.
@@ -45,6 +46,7 @@ type Source = { id: string; text: string };
 const geography = globals as Geography;
 const workingAgeSource = "derived.workingAge";
 const workAuthorizationSource = "derived.workAuthorization";
+const referralSourceId = "profile.referralSource";
 const ageEligibility = /\b(?:working age|legal age|minimum (?:working )?age|old enough|age requirement)\b/;
 const workAuthorizationQuestion = /\b(?:authori[sz](?:ed|ation) to work|work authori[sz]ation|eligible to work|right to work|permission to work|work rights)\b/;
 
@@ -100,7 +102,6 @@ export function fieldFallbackSources(
     github: "GitHub",
     currentCompany: "Current company",
     skills: "Skills",
-    referralSource: "Where the applicant hears about jobs (sites or boards, not people)",
     disabilityStatus: "Disability status",
     veteranStatus: "Veteran status",
     gender: "Gender",
@@ -118,6 +119,8 @@ export function fieldFallbackSources(
     string,
   ][])
     add(`profile.${key}`, label, profile[key]);
+  if (!fields?.length || fields.some((field) => jobDiscoveryQuestion(field.question || field.label)))
+    add(referralSourceId, "Job discovery sources in order of preference (sites or boards, not people)", heardSources(profile));
   add("profile.workAuthorization", "Work authorization and sponsorship, by country", authorizationLines(profile).join(". "));
   const country = profile.applyingTo?.country;
   if (country) {
@@ -188,7 +191,6 @@ export function fieldFallbackSources(
     ],
     [/profile\.currentCompany/, /current company|current employer/],
     [/profile\.skills/, /skill|technolog|language|framework|tool/],
-    [/profile\.referralSource/, /hear about|learn about|find out about|how did you find|source/],
     [/profile\.internshipCount/, /internship|co op/],
     [/profile\.salary/, /salary|compensation|pay|wage|rate/],
     [
@@ -207,6 +209,7 @@ export function fieldFallbackSources(
     [/profile\.sexualOrientation/, /sexual orientation|orientation/],
   ];
   return limited.filter((source) => {
+    if (source.id === referralSourceId) return true;
     if (/^(fact|answer)\./.test(source.id)) return true;
     if (/^legal\./.test(source.id)) return fields.some((field) => legalQuestion(`${field.question || ""} ${field.label}`));
     if (source.id === workAuthorizationSource) return workAuthorizationQuestion.test(context);
@@ -355,6 +358,7 @@ export async function writeFieldFallback(
               id,
               label: field.label,
               ...(field.question ? { question: field.question } : {}),
+              ...(jobDiscoveryQuestion(field.question || field.label) ? { jobDiscoverySourceId: referralSourceId } : {}),
               section: field.section,
               ...(field.row ? { row: field.row } : {}),
               kind: field.kind,
@@ -408,6 +412,20 @@ export async function writeFieldFallback(
       typeof item.skip === "string"
         ? item.skip.replace(/\s+/gu, " ").trim().slice(0, 200)
         : "";
+    const askedLabel = field.question || field.label;
+    const citesReferralSource = citedIds.includes(referralSourceId);
+    if (value && citesReferralSource) {
+      const allowed = jobDiscoveryQuestion(askedLabel) && !field.question ? jobSourceAnswer(field, profile) : undefined;
+      if (!allowed || allowed === "leave" || ![allowed.value, ...(allowed.choices || [])].some((choice) => normalize(choice) === normalize(value))) {
+        value = "";
+        skipReason = "The saved job source does not answer this field.";
+      } else if (!field.options.length && /^(text|textarea)$/.test(field.kind)) {
+        value = allowed.value;
+      }
+    } else if (value && personReferralQuestion(askedLabel) && mentionsJobSource(value, heardSources(profile))) {
+      value = "";
+      skipReason = "A job board does not establish the name of a person who referred you.";
+    }
     if (workingAgeField(field)) {
       const selectedCheck = item.check === "workingAge" || citedIds.includes(workingAgeSource);
       value = selectedCheck && age && "country" in age ? workingAgeChoice(field, age.country) || "" : "";
