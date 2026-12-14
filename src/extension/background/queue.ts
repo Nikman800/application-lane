@@ -95,7 +95,9 @@ export async function pump() {
       if (!app.explicitFill) continue;
       // The update hold (lane ship, reload-gate.ts): no fill starts while a
       // new build is on its way in; it waits here and starts when it ends.
-      if (holdsFills(bg.updateHold, Date.now())) break;
+      // One already under way (tailoring its documents) carries on: the
+      // hold waits for it, and it went on only through here.
+      if (app.status === "queued" && holdsFills(bg.updateHold, Date.now())) continue;
       if (runners.size >= bg.state.settings.concurrency) break;
       if (
         app.status === "queued" &&

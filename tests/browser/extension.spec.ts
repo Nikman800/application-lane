@@ -11256,6 +11256,47 @@ test("lane ship's update hold keeps a requested fill waiting in the queue until 
   }
 });
 
+// A fill tailoring its documents ("preparing") is one the hold waits for;
+// it carries on through the queue once they are ready. The hold stopped the
+// whole queue, so that fill never carried on and the ship waited for it
+// until it gave up (an Oracle form, its documents ready for four minutes).
+test("lane ship's update hold lets a fill waiting for its documents carry on when they are ready", async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  runtimeGenerate = async (req, p) => {
+    await held;
+    return groundNarrative(
+      {
+        resume: p.facts.map((f) => ({ factId: f.id, text: f.text })),
+        coverLetter: [{ text: "", factIds: ["fact-1"] }],
+        answers: req.fields.filter((f) => /describe/i.test(f.label)).map((f) => ({ fieldId: f.id, value: "", factIds: ["fact-1"] })),
+      },
+      p,
+      req,
+    );
+  };
+  const page = await context.newPage();
+  await page.goto(`${origin}/tailoring-bars`);
+  await enqueue([page]);
+  await expect.poll(async () => (await state()).applications[0]?.status, { timeout: 30000 }).toBe("preparing");
+  const { liveLine } = await import("../../scripts/lane-live");
+  const port = (backend.address() as { port: number }).port;
+  const line = await liveLine(`ws://127.0.0.1:${port}/v1/live`, async () => token, `http://127.0.0.1:${port}`);
+  try {
+    const drained = await line.send("update-hold", undefined, "drain");
+    expect(drained.ok, drained.error).toBe(true);
+    release();
+    await expect
+      .poll(async () => (await state()).applications[0]?.status, { message: "the fill waiting for its documents finishes under the hold", timeout: 30000 })
+      .toMatch(/^(ready|awaiting-user)$/);
+    const locked = await line.send("update-hold", undefined, "lock");
+    expect(locked.ok, locked.error).toBe(true);
+  } finally {
+    await line.send("update-hold", undefined, "release").catch(() => undefined);
+    line.close();
+  }
+});
+
 test("Fill on a tab that went on to another Oracle posting's form fills that posting as its own application", async () => {
   // The applicant opened one posting, went on in the same tab to a similar
   // job's form and chose Fill there. That form is filled as the application
