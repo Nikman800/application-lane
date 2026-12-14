@@ -19287,6 +19287,24 @@ test("a Workday questionnaire's transcript upload gets the transcript, not a sec
   await expect.poll(chosen, { message: "the questionnaire's transcript upload gets the transcript", timeout: 30_000 }).toBe("Unofficial_Transcript.pdf");
 });
 
+// A Rippling form: an uploaded file shows as a chip inside the uploader's
+// label ("Preview file : Name...pdf", a screen-reader "remove" beside its
+// close button) and the input stays empty. Read as an empty uploader named
+// "remove", the resume sent every refill down the resume-first path, which
+// filled nothing.
+test("a Rippling uploader with a file chip reads as its own field, holding the file", async () => {
+  await context.route(`${origin}/rippling/**`, (route) => route.fulfill({
+    contentType: "text/html",
+    body: `<!doctype html><title>Apply</title><form><div data-testid="field"><div><span aria-describedby="field-tip-9" id="field-8-label">Résumé</span><span>*</span></div><div><div data-testid="screen-reader-only" id="file-input-10">Total 1 file selected</div><label data-testid="resume" type="DEFAULT" tabindex="-1" aria-labelledby="file-input-10 field-8-label" aria-describedby="field-8-helptext"><input title="" accept=".doc,.docx,.pdf" data-testid="input-resume" type="File"><div><div><div data-testid="chip"><div role="button" tabindex="0" aria-label="Preview file : Alex_Rivera_S...pdf" aria-labelledby="chip-194-content"><div><span data-icon="PDF_OUTLINE" aria-hidden="true"></span></div><div id="chip-194-content"><div>Alex_Rivera_S...pdf</div></div></div><div data-testid="screen-reader-only" id="chip-194-prefix">remove</div><div role="button" tabindex="0" aria-labelledby="chip-194-prefix chip-194-content"><span data-icon="CLOSE" aria-hidden="true"></span></div></div><div data-testid="screen-reader-only" role="status" aria-live="polite">File Alex_Rivera_Resume.pdf uploaded successfully</div></div></div></label><span id="field-8-helptext">The résumé will be parsed to fill in the application details</span></div></div>
+      <div data-testid="field"><div><span id="field-12-label">First name</span></div><div><input id="field-12" aria-labelledby="field-12-label"></div></div></form>`,
+  }));
+  const page = await context.newPage();
+  await page.goto(`${origin}/rippling/apply`);
+  const file = (await content(page, { type: "INSPECT" })).data.fields.find((field: { kind: string }) => field.kind === "file");
+  expect(file?.label, "the uploader is named by its field's label").toMatch(/^r[ée]sum[ée]$/i);
+  expect(file?.value, "the chip's file is the uploader's value").toMatch(/\.pdf$/);
+});
+
 // one employer's Greenhouse form: one transcript for each degree.
 // With only the newest file, the graduate transcript went into the box for
 // the undergraduate one. Each school now has its own.

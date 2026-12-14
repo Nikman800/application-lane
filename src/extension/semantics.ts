@@ -651,6 +651,8 @@ export function fileQuestion(element: Control): { kind: DocumentKind; text: stri
       element.name,
       element.id,
       element.getAttribute("data-automation-id"),
+      // Rippling names its uploader only so: data-testid="input-resume".
+      element.getAttribute("data-testid"),
       associatedLabel(element),
     ].join(" "),
   );
@@ -783,6 +785,12 @@ export function currentFileName(element: Control): string {
     scope = parent;
   }
   const purpose = fileKind(element);
+  // Rippling shows an upload as a chip in the uploader's label, its input
+  // left empty: "Preview file : Name...pdf".
+  for (const chip of scope.querySelectorAll<HTMLElement>('[data-testid="chip"] [aria-label^="Preview file" i]')) {
+    const name = (chip.getAttribute("aria-label") || "").replace(/^preview file\s*:\s*/i, "").trim();
+    if (/\.(pdf|docx?|rtf|txt|odt)\b/i.test(name)) return name.slice(0, 300);
+  }
   for (const candidate of scope.querySelectorAll<HTMLElement>(
     // Amazon's saved resume: "Download Name.pdf" beside its Replace input,
     // which Fill had used to upload the same resume again.
