@@ -801,6 +801,17 @@ export function profileAnswer(
     });
     if (none && none.length === 1) return { value: none[0] };
   }
+  // "Please select your US work authorization status" as a list of
+  // statuses ("US Citizen", "Permanent Resident (Green Card)", "Non-Immigrant
+  // Temporary or Student Worker (EAD)", an applytojob form): the one that
+  // names the applicant's saved U.S. status, when only one does.
+  if (/\b(work|employment) (authori[sz]ation|eligibility) status\b|\bcitizenship status\b/.test(label) && field.options.length &&
+      (askedCountry(askedPart(field.label)) || "US") === "US") {
+    const us = workAuthorizations(profile).find((entry) => entry.country === "US");
+    const named = usCitizen(profile) ? /\bcitizen\b/ : us?.status === "permanent-resident" ? /\b(permanent resident|green card)\b/ : undefined;
+    const fits = named && field.options.filter((option) => named.test(normalize(option)) && !/\b(non|not)\b/.test(normalize(option)));
+    if (fits && fits.length === 1) return { value: fits[0] };
+  }
   // Generic authorization does not establish use of CPT or OPT.
   if (/^does your work authorization\b.*\binvolve (cpt|opt)\b/.test(normalize(askedPart(field.label)))) return;
   // A confirmed positive authorization answers this explicit OR question

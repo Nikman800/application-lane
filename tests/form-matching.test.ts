@@ -1532,6 +1532,18 @@ test("a U.S. citizen or permanent resident can provide proof of their right to w
   assert.deepEqual(proposals([question], us(profile, "Yes")), []);
 });
 
+test("a US work authorization status list gets the applicant's saved status", () => {
+  // An applytojob form's list.
+  const options = ["Permanent Resident (Green Card)", "US Citizen", "Non-Immigrant Temporary or Student Worker (EAD)", "Not Currently Authorized to Work in the US", "Asylee and/or Refugee"];
+  const question = field("Please select your US work authorization status", { kind: "select", options });
+  const status = (value: string) =>
+    profileSchema.parse({ ...profile, citizenships: [], workAuthorization: [{ country: "US", status: value, needsSponsorship: value === "visa" }] });
+  assert.equal(proposals([question], status("citizen"))[0]?.value, "US Citizen", "a citizen's status is US Citizen");
+  assert.equal(proposals([question], status("permanent-resident"))[0]?.value, "Permanent Resident (Green Card)");
+  // A visa holder's status is not one the profile names: left.
+  assert.deepEqual(proposals([question], status("visa")), []);
+});
+
 test("relocation assistance in a permanent-address request does not infer an address", () => {
   const label = "Please provide your permanent address (city, state, zip code). We use this information to determine eligibility for relocation assistance for the internship. A permanent address is your long-term, stable address.";
   const p = { ...profile, willingToRelocate: "Yes", answers: [{ question: "Are you willing to relocate?", answer: "Yes" }] };
