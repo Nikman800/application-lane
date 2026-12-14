@@ -2556,6 +2556,24 @@ test("a veteran list that words service apart is answered by the saved military 
   assert.equal(canonicalAnswer("veteranStatus", "I have no military experience"), "No");
 });
 
+// Eightfold's veteran list: "neither a protected or non-protected" (never
+// served) and "a veteran in a non-protected status" were read by their "I
+// am" as protected, so all three said Yes and an open list got no answer.
+test("Eightfold's veteran wordings are told apart and answered by the saved military answer", () => {
+  const options = ["I am a protected US veteran", "I am a US veteran in a non-protected status", "I am neither a protected or non-protected US veteran"];
+  assert.deepEqual(options.map((option) => canonicalAnswer("veteranStatus", option)), ["Yes", "No", "No"]);
+  const ask = (military: string | undefined) =>
+    proposals([field("Veteran Status", { kind: "combobox", options })], profileSchema.parse({
+      ...profile,
+      veteranStatus: "No",
+      answers: military ? [{ question: "Military status", answer: military }] : [],
+    }))[0]?.value;
+  assert.equal(ask("No"), options[2]);
+  assert.equal(ask("Yes"), options[1]);
+  // Not known whether they served: neither is said for them.
+  assert.equal(ask(undefined), undefined);
+});
+
 // Oracle's Veteran Status loads its options only when opened: the rule
 // proposed nothing, and the model typed "I am not a veteran", which none of
 // "Not a Protected Veteran", "Not disclosed" and "Protected Veteran" is.

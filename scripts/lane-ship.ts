@@ -59,6 +59,12 @@ export type ShipContext = {
   // One repair refill on the new build (lane refill <app> --reload --json).
   refill: (applicationId: string, reason: string) => Promise<{ ok: boolean; output: string }>;
   alive: (pid: number) => boolean;
+  // Whether the application has a repair record (lane refill refuses one
+  // without). Checked for every named application before anything is built.
+  hasRepair?: (applicationId: string) => Promise<boolean>;
+  // The commit the build now in dist/extension was made from, printed after
+  // the reload: a fix was called shipped before a build held it (2026-12-14).
+  builtCommit?: () => Promise<string | undefined>;
   print?: (line: string) => void;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
@@ -70,6 +76,10 @@ export type ShipContext = {
 export const QUIET_WAIT_MS = 6 * 60_000;
 // How long the reloaded extension has to answer on the new build.
 export const RECONNECT_MS = 120_000;
+// How long a command waits for the extension to connect again, as it does a
+// little after the backend restarts.
+export const CONNECT_WAIT_MS = 30_000;
+export const SHIP_USAGE = "lane ship [<app>…] [--reason repair|profile|page] [--now]";
 // How long a ship waits, holding nothing, for the applicant's own fills to
 // finish before it gives up and says so.
 export const APPLICANT_WAIT_MS = 20 * 60_000;
@@ -98,6 +108,20 @@ export function shipCommand(ctx: ShipContext) {
   const print = ctx.print || ((line: string) => console.log(line));
   const sleep = ctx.sleep || ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const now = ctx.now || Date.now;
+  // Two ships right after a backend restart failed with "The extension is not
+  // connected" while Chrome was open (2026-12-14): it connects again a few
+  // seconds later. Wait for that before giving up.
+  async function send(action: string, applicationId?: string, data?: string): Promise<Reply> {
+    const until = now() + CONNECT_WAIT_MS;
+    let said = false;
+    for (;;) {
+      const reply = await ctx.send(action, applicationId, data);
+      if (reply.ok || !/not connected/i.test(reply.error || "") || now() >= until) return reply;
+      if (!said) print("The extension is not connected yet; waiting for it to connect again.");
+      said = true;
+      await sleep(2000);
+    }
+  }
   const statePath = join(ctx.stateDir, "ship.json");
   const lockPath = join(ctx.stateDir, "ship.lock");
 
@@ -146,16 +170,16 @@ export function shipCommand(ctx: ShipContext) {
     let said = 0;
     for (;;) {
       if (now() - drained >= 60_000) {
-        const reply = await ctx.send("update-hold", undefined, "drain");
+        const reply = await send("update-hold", undefined, "drain");
         if (!reply.ok && /No such application/.test(reply.error || "")) return "legacy";
         if (!reply.ok) throw new Error(reply.error || "The extension did not hold queued fills.");
         drained = now();
       }
-      const reply = await ctx.send("update-hold", undefined, "lock");
+      const reply = await send("update-hold", undefined, "lock");
       if (reply.ok) return "locked";
       if (!/^Not locked:/.test(reply.error || "")) throw new Error(reply.error || "The extension did not lock fills.");
       if (now() - started >= QUIET_WAIT_MS) {
-        await ctx.send("update-hold", undefined, "release");
+        await send("update-hold", undefined, "release");
         throw new Error(`No quiet moment in ${Math.round(QUIET_WAIT_MS / 60_000)} minutes. ${reply.error}`);
       }
       if (now() - said >= 60_000) {
@@ -197,7 +221,7 @@ export function shipCommand(ctx: ShipContext) {
   async function reload() {
     const until = now() + 25_000;
     for (;;) {
-      const reply = await ctx.send("reload");
+      const reply = await send("reload");
       if (reply.ok) return;
       if (!/^Not reloaded:/.test(reply.error || "") || now() >= until)
         throw new Error(`The new build is in dist/extension, but the extension did not reload: ${reply.error}. Ship again when it can: lane ship builds and reloads.`);
@@ -240,7 +264,7 @@ export function shipCommand(ctx: ShipContext) {
       await reload();
     } catch (error) {
       // The applicant's fills must not stay held for a reload that failed.
-      if (mode === "locked") await ctx.send("update-hold", undefined, "release");
+      if (mode === "locked") await send("update-hold", undefined, "release");
       throw error;
     }
     // The reloaded extension takes a while to connect again, and until its
@@ -256,7 +280,8 @@ export function shipCommand(ctx: ShipContext) {
         await sleep(2000);
       }
     }
-    print("Reloaded on the new build.");
+    const commit = await ctx.builtCommit?.().catch(() => undefined);
+    print(`Reloaded on the new build${commit ? ` (commit ${commit.slice(0, 7)})` : ""}.`);
     await phase("refilling");
     const results = new Map<string, ShipResult>();
     await Promise.all(bySite([...wanted.values()]).map(async (group) => {
@@ -295,12 +320,29 @@ export function shipCommand(ctx: ShipContext) {
   }
 
   return async function ship(): Promise<boolean> {
+    // A flag it does not know is refused, not ignored: `lane ship --help`
+    // built and reloaded the extension (2026-12-14).
+    if (ctx.words.some((word) => word === "--help" || word === "-h")) {
+      print(`Usage: ${SHIP_USAGE}`);
+      return true;
+    }
+    const unknown = ctx.words.filter((word, index) => word.startsWith("-") && !["--reason", "--now"].includes(word) && ctx.words[index - 1] !== "--reason");
+    if (unknown.length) throw new Error(`lane ship does not take ${unknown.join(", ")}. Usage: ${SHIP_USAGE}`);
+    if (ctx.words.includes("--reason") && !flagValues(ctx.words, "--reason")[0]) throw new Error("--reason needs a value: repair, profile or page.");
     const reason = flagValues(ctx.words, "--reason")[0] || "repair";
     if (!["repair", "profile", "page"].includes(reason)) throw new Error("--reason is repair, profile or page.");
     const request: ShipRequest = { id: randomUUID(), apps: positional(ctx.words), reason, at: now(), pid: ctx.pid, ...(ctx.words.includes("--now") ? { now: true } : {}) };
     // Every name is checked before anything is built.
     const queue = await ctx.snapshot();
-    for (const target of request.apps) ctx.find(queue, target);
+    const targets = request.apps.map((target) => ctx.find(queue, target));
+    // A refill needs a repair (lane refill refuses one without): a chat-reported
+    // defect was shipped, reloaded and only then refused (2026-12-14).
+    if (ctx.hasRepair) {
+      const missing: QueueSummaryItem[] = [];
+      for (const app of targets) if (!(await ctx.hasRepair(app.id))) missing.push(app);
+      if (missing.length)
+        throw new Error(`No repair is open on ${missing.map(ctx.name).join(", ")}, so its refill would be refused. Nothing was built. Open one first: lane repair <app> --report <id>, or lane fixing <app> "<what is wrong>".`);
+    }
     for (;;) {
       const role = await update((state) => {
         if (!state.pending.some((waiting) => waiting.id === request.id) && !state.done[request.id]) state.pending.push(request);
@@ -327,6 +369,11 @@ export function shipCommand(ctx: ShipContext) {
     if (!done) throw new Error("The ship ended without a result for this request.");
     if (done.error) throw new Error(done.error);
     for (const result of done.results) print(`${result.app.slice(0, 6)} ${result.ok ? "ok" : "FAILED"}\n${result.output.trim()}`);
+    // One line at the end, so a shortened log still shows each verdict.
+    if (done.results.length) {
+      const failed = done.results.filter((result) => !result.ok).length;
+      print(`Ship summary: ${done.results.map((result) => `${result.app.slice(0, 6)} ${result.ok ? "ok" : "FAILED"}`).join(", ")}${failed ? ` (${failed} failed; exit status 1)` : ""}`);
+    }
     if (!request.apps.length) print("Built and reloaded; no applications to refill.");
     return done.results.every((result) => result.ok);
   };

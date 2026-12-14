@@ -30,10 +30,14 @@ export function ageInYears(dateOfBirth: string, now = new Date()): number | unde
 }
 
 type AgeTest = { minimum: number; inclusive: boolean; below: boolean; onlyYes?: boolean };
-function ageTest(text: string): AgeTest | undefined {
-  // A second question or condition is not proved by a birthday alone.
+// Nothing asked after the question mark but its choices or a marker: a
+// second question or condition is not proved by a birthday alone.
+function singleQuestion(text: string): boolean {
   const tail = text.split("?").slice(1).join("?").trim();
-  if (tail && !/^(yes\s*no|no\s*yes|\(?required\)?|\(?optional\)?|\*)$/i.test(tail)) return;
+  return !tail || /^(yes\s*no|no\s*yes|\(?required\)?|\(?optional\)?|\*)$/i.test(tail);
+}
+function ageTest(text: string): AgeTest | undefined {
+  if (!singleQuestion(text)) return;
   let q = question(text).replace(/\beighteen\b/g, "18").replace(/\bsixteen\b/g, "16").replace(/\btwenty one\b/g, "21");
   q = q.replace(/^at the time of (application|applying) /, "").replace(/ (as of today|today)$/, "");
   q = q.replace(/^(are you|is your age) /, "").replace(/^(age|aged) /, "");
@@ -95,6 +99,7 @@ export function ageAnswer(field: Field, profile: Profile, now = new Date()): Ans
 // disagrees with the saved 18+ answer is left for the applicant.
 const adultWorksIn = new Set(["US", "CA", "GB", "IE", "IN", "AU", "NZ"]);
 function workingAgeQuestion(label: string): boolean {
+  if (!singleQuestion(label)) return false;
   const q = question(label);
   return /^are you (of )?(the )?legal (working )?age to work in the (country|location) (in which|where) (this|the) (position|job|role) (will be|is) (based|located)$/.test(q) ||
     /^are you of legal working age in the (country|location) (in which|where) (this|the) (position|job|role) (will be|is) (based|located)$/.test(q);

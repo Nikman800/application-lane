@@ -165,3 +165,18 @@ test("new live reviews take precedence over active code checks and manual verifi
   await list.commands.list();
   assert.ok(list.printed.some((line) => line.includes("City needs correction") && line.includes("automation proof pending")));
 });
+
+test("lane check --pushed marks an open defect's fix as pushed; --withdraw resolves a misread one with its reason", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lane-mark-"));
+  const open = (id: string) => ({ id, kind: "other" as const, detail: id, status: "open" as const, manual: true, cleanedIn: "cap1" });
+  const store: Record<string, Repair> = { [apps[0].id]: { ...repair(apps[0].id), state: "needs-fixing", defects: [open("cards"), open("row")] } };
+  await (await harness(["acme", "--pushed", "1", "abc1234"], store, dir)).commands.check();
+  assert.equal(store[apps[0].id].defects[0].pushedIn, "abc1234");
+  assert.equal(store[apps[0].id].defects[0].status, "open");
+  await (await harness(["acme", "--withdraw", "row", "Every capture shows the rows in order."], store, dir)).commands.check();
+  assert.equal(store[apps[0].id].defects[1].status, "resolved");
+  assert.equal(store[apps[0].id].defects[1].withdrawn, "Every capture shows the rows in order.");
+  await assert.rejects((await harness(["acme", "--pushed", "1", "notacommit"], store, dir)).commands.check(), /not a commit id/);
+  await assert.rejects((await harness(["acme", "--withdraw", "row", "again"], store, dir)).commands.check(), /already resolved/);
+  await assert.rejects((await harness(["acme", "--withdraw", "1"], store, dir)).commands.check(), /Give the defect and why/);
+});

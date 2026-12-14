@@ -1988,7 +1988,7 @@ function experienceAndDemographicsAnswer({ field, profile, label, saved, asked }
     // the first was chosen for someone who never served. The saved military answer decides; without it, only a
     // wording that says neither is taken.
     if (demographic === "veteranStatus" && answer === "No") {
-      const neverServed = (option: string) => /\b(no (prior )?military|never served|not a veteran|have not served|no service)\b/i.test(option);
+      const neverServed = (option: string) => /\b(no (prior )?military|never served|not a veteran|have not served|no service|neither (a )?protected (or|nor) (a )?non[- ]?protected)\b/i.test(option);
       const served = (option: string) => /\bi (am|identify as) an? (\w+ )?veteran\b/i.test(option);
       const military = plainAnswer(profile.answers.find((saved) => questionTopic(saved.question) === "military")?.answer);
       if (military === "No") {

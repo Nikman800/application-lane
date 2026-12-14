@@ -98,6 +98,14 @@ test("each ATS response becomes the posting's title, company and description", a
     }),
   });
   assert.equal(placed?.location, "San Jose, United States of America", "the Workday location names its country");
+  // Each of several places gets the country; a descriptor that is not text gives way.
+  const places = await fetchPosting(["https://acme.wd5.myworkdayjobs.com/en-US/external/job/Pune/Graduate-Engineer_R2"], {
+    fetch: respond({
+      jobPostingInfo: { title: "Graduate Engineer", location: "Pune or Bengaluru", jobDescription: `<p>${long}</p>`,
+        country: { descriptor: "India", id: "x" }, jobRequisitionLocation: { descriptor: "Pune", country: { descriptor: { text: "India" } } } },
+    }),
+  });
+  assert.equal(places?.location, "Pune, India or Bengaluru, India");
 
   const oracle = await fetchPosting(["https://egug.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/26011784"], {
     fetch: respond({

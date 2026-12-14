@@ -18,6 +18,11 @@
 //                         still open and newly found defects. Every one gone
 //                         releases it (verified live); --confirm marks a
 //                         defect described in words as seen fixed there
+//   lane check <app> --pushed <n> <commit>
+//                         its code fix is pushed in that commit and waits
+//                         for a live form to prove it: kept open, marked
+//   lane check <app> --withdraw <n> "<why>"
+//                         it was misread: resolved, with the reason kept
 //   lane fixed <app>      the same check; it never releases an open defect
 //   lane release <app> "<why>" [--blocked]
 //                         hand back the corrected page, or identify the
@@ -141,7 +146,7 @@ export function repairCommands(ctx: RepairContext) {
   const captureHar = (capture: Evidence) => optionalJson(join(ctx.dataDirectory, "captures", `${capture.id}.har.json`));
   const list = (repair: Repair) => {
     repair.defects.forEach((defect, index) =>
-      print(`  ${String(index + 1).padStart(2)}. ${defect.status === "open" ? "open    " : "resolved"} ${defect.kind.padEnd(16)} ${describe(defect).slice(0, 140)}${defect.cleanedIn && defect.status === "open" ? "  (page corrected, automation proof pending)" : defect.manual && defect.status === "open" ? "  (confirm with --confirm)" : ""}`),
+      print(`  ${String(index + 1).padStart(2)}. ${defect.status === "open" ? "open    " : "resolved"} ${defect.kind.padEnd(16)} ${describe(defect).slice(0, 140)}${defect.pushedIn && defect.status === "open" ? `  (fix pushed in ${defect.pushedIn}, awaiting a live form)` : defect.withdrawn ? `  (withdrawn: ${defect.withdrawn.slice(0, 80)})` : defect.cleanedIn && defect.status === "open" ? "  (page corrected, automation proof pending)" : defect.manual && defect.status === "open" ? "  (confirm with --confirm)" : ""}`),
     );
     for (const action of repair.userActions) print(`   - for the applicant: ${action}`);
     if (repair.blocker) print(`   blocked: ${repair.blocker}`);
@@ -344,7 +349,27 @@ export function repairCommands(ctx: RepairContext) {
     const app = await target();
     const repair = (await all())[app.id];
     if (!repair) throw new Error(`${ctx.name(app)} has no repair to check.`);
+    if (ctx.words.includes("--pushed") || ctx.words.includes("--withdraw")) return mark(app, repair);
     return checkPage(app, repair);
+  }
+
+  // A defect's state that needs no capture: its fix pushed and waiting on a
+  // live form, or withdrawn as misread. Without them the fixer's Stop hook
+  // listed fixes already pushed, and a row never wrong, every hour (2026-12-14).
+  async function mark(app: QueueSummaryItem, repair: Repair) {
+    const flag = ctx.words.includes("--pushed") ? "--pushed" : "--withdraw";
+    const at = ctx.words.indexOf(flag);
+    const [which, value] = [ctx.words[at + 1], ctx.words[at + 2]];
+    if (!which || !value || value.startsWith("--"))
+      throw new Error(flag === "--pushed" ? "Give the defect and the commit: lane check <app> --pushed <n> <commit>." : "Give the defect and why: lane check <app> --withdraw <n> \"<why>\".");
+    if (flag === "--pushed" && !/^[0-9a-f]{7,40}$/i.test(value)) throw new Error(`"${value}" is not a commit id.`);
+    const [id] = pick(repair, [which]);
+    const defect = repair.defects.find((other) => other.id === id)!;
+    if (defect.status !== "open") throw new Error(`Defect ${which} is already resolved.`);
+    const defects = repair.defects.map((other) => other.id !== id ? other
+      : flag === "--pushed" ? { ...other, pushedIn: value } : { ...other, status: "resolved" as const, withdrawn: value.slice(0, 600) });
+    await save({ ...repair, defects, updatedAt: now() }, repair.updatedAt);
+    print(flag === "--pushed" ? `${ctx.name(app)}: defect ${which} marked pushed in ${value}; it stays open until a live form proves it.` : `${ctx.name(app)}: defect ${which} withdrawn: ${value}`);
   }
 
   async function checkPage(app: QueueSummaryItem, repair: Repair) {

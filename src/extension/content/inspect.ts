@@ -8,6 +8,10 @@ import { configEngineEnabled } from "../../engine/mode";
 import { resumeSlotOpen, slowResumeParse, configUploadSlots, addableCollections } from "../../engine/runtime";
 import { cs } from "./state";
 import { adoptSiteValue, besideLastWrite, controls, hasEditLock, lockReason, valueOf, writePending } from "./controls";
+
+// A value the fill wrote that the site emptied afterwards. Its own words, so
+// a clear is told apart from an ordinary write failure (content.ts refills it).
+export const SITE_CLEARED = "The site cleared the value that was filled.";
 import { INVISIBLE_CAPTCHA, calendarBox, dateFormatHint, legacyReactSelect, pickerBox } from "./core";
 import { addLock, documentId, fieldLabel, fileKind, nodeRecords, ownLabel, records, semanticIds } from "./tracking";
 
@@ -142,7 +146,7 @@ export function inspect(): Observation {
         previous?.automationWritten && !previous.protected && !current && !hasEditLock(element, label);
       if (clearedOurs) {
         record.automationWritten = false;
-        record.fillWarning = "The site cleared the value that was filled.";
+        record.fillWarning = SITE_CLEARED;
       } else if (
         // Ours or not as recorded: a value no one typed (typing leaves an
         // edit lock) that the site wrote over when it redrew the form is
@@ -229,7 +233,7 @@ export function inspect(): Observation {
       record.automationWritten = engineRelated;
       record.writePendingAt = undefined;
       if (rejected && !engineRelated)
-        record.fillWarning = "The site cleared the value that was filled.";
+        record.fillWarning = SITE_CLEARED;
       else if (!engineRelated && !cs.paused && performance.now() < cs.siteFillUntil) {
         // The site is filling the form from the resume this extension
         // just uploaded, and nobody has touched the page: what it writes

@@ -565,7 +565,6 @@ export async function selectCustom(
             const keys = new AbortController();
             const allowed = () => !changedReason() && !userAttention();
             const active = () => element.getAttribute("aria-activedescendant") || "";
-            const at = (id: string) => options.findIndex((candidate) => candidate.id === id);
             // A Down can move focus out of the box onto the option itself:
             // the page focuses it a moment after the key, and the next key
             // (the Enter that takes it) lands on the option. Held to the
@@ -573,7 +572,21 @@ export async function selectCustom(
             // authorization stayed empty (Microsoft's careers form). The keys are this write's anywhere in its list
             // too: the box's wrapper where it holds the list, else the
             // list while focus is in it.
-            const list = () => document.getElementById(option.id)?.closest('[role="listbox"]') || option.closest('[role="listbox"]');
+            const controlled = () => { const id = element.getAttribute("aria-controls"); return id ? document.getElementById(id) : null; };
+            const list = () => document.getElementById(option.id)?.closest('[role="listbox"]') || controlled()?.closest('[role="listbox"]') || controlled() || option.closest('[role="listbox"]');
+            // The list drawn again may number or order its options anew: the
+            // option is found again by its text, and positions are read from
+            // the live list, never from the one first read.
+            const liveOptions = () => [...(list()?.querySelectorAll<HTMLElement>('[role="option"]') || [])];
+            const targetId = () => {
+              const same = document.getElementById(option.id) as HTMLElement | null;
+              if (same && optionText(same) === expected) return option.id;
+              return liveOptions().find((candidate) => optionText(candidate) === expected)?.id || option.id;
+            };
+            const at = (id: string) => {
+              const live = liveOptions().findIndex((candidate) => candidate.id === id);
+              return live >= 0 ? live : options.findIndex((candidate) => candidate.id === id);
+            };
             // Read again each time: the form is drawn again now and then,
             // and the wrapper found at the start may be the one that went.
             const holderOf = (): Element | null => {
@@ -601,9 +614,9 @@ export async function selectCustom(
               record.listOpenedAt = performance.now();
               (element as HTMLElement).focus({ preventScroll: true });
               acquireOpenedFocus();
-              const target = at(option.id);
-              for (let steps = 0; steps <= options.length + 1 && active() !== option.id && allowed(); steps++) {
+              for (let steps = 0; steps <= options.length + 1 && active() !== targetId() && allowed(); steps++) {
                 const before = active();
+                const target = at(targetId());
                 cs.trustedWrite = keysTo();
                 // The form drawn again takes the focus with the option that
                 // held it: a key then lands on the page, not the list, and
@@ -615,6 +628,8 @@ export async function selectCustom(
                   (element as HTMLElement).focus({ preventScroll: true });
                   await pause(120);
                   if (!allowed()) break;
+                  // Focusing may draw the wrapper again: the key goes to the live one.
+                  cs.trustedWrite = keysTo();
                 }
                 await requestTrustedType(element, { applicationId: cs.applicationId, operation: cs.operation, documentId }, "", 0, keys.signal, allowed, false, at(before) > target ? -1 : 1, true);
                 await pause(120);
@@ -629,13 +644,16 @@ export async function selectCustom(
                 if (Math.abs(target - Math.max(0, at(active()))) > 15) break;
               }
               cs.trustedWrite = keysTo();
-              if (active() === option.id)
+              // Enter only on the option that reads as the answer: a redraw
+              // may have put another one under the same id.
+              const lit = document.getElementById(active()) as HTMLElement | null;
+              if (active() === targetId() && lit && optionText(lit) === expected)
                 await requestTrustedType(element, { applicationId: cs.applicationId, operation: cs.operation, documentId }, "", 0, keys.signal, allowed, true, 0);
               else if (window === window.top && allowed()) {
                 // Down moved nothing on the live list: a real click on the
                 // option, as the applicant would. The list is
                 // drawn again as it opens: the option shown now is clicked.
-                const shown = (document.getElementById(option.id) as HTMLElement | null) || option;
+                const shown = (document.getElementById(targetId()) as HTMLElement | null) || option;
                 const box = await optionBox(shown);
                 if (!box.width || !box.height) throw new Error("The dropdown did not highlight the option. Choose it manually.");
                 // Its list is drawn elsewhere on the page: the click there is

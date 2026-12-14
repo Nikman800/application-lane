@@ -281,3 +281,40 @@ test("fills that keep running past the wait fail the ship with nothing held or s
   assert.deepEqual(h.events, ["build"]);
   assert.equal(APPLICANT_WAIT_MS, 20 * 60_000);
 });
+
+test("--help prints the usage and builds nothing; an unknown flag is refused", async () => {
+  const help = await harness({ words: ["--help"] });
+  assert.equal(await shipCommand(help.ctx)(), true);
+  assert.deepEqual(help.events, []);
+  assert.match(help.lines.join("\n"), /^Usage: lane ship/);
+  const typo = await harness({ apps: [app("aaa111", "https://a.example/")], words: ["aaa111", "--noww"] });
+  await assert.rejects(shipCommand(typo.ctx)(), /does not take --noww/);
+  assert.deepEqual(typo.events, []);
+  // A --reason value is not a flag, and --now is known.
+  const fine = await harness({ apps: [app("aaa111", "https://a.example/")], words: ["aaa111", "--reason", "page", "--now"] });
+  assert.equal(await shipCommand(fine.ctx)(), true);
+});
+
+test("an application without a repair is refused before anything is built", async () => {
+  const h = await harness({ apps: [app("aaa111", "https://a.example/"), app("bbb222", "https://b.example/")], words: ["aaa111", "bbb222"] });
+  h.ctx.hasRepair = async (id) => id === "aaa111";
+  await assert.rejects(shipCommand(h.ctx)(), /No repair is open on bbb222.*Nothing was built/);
+  assert.deepEqual(h.events, []);
+});
+
+test("an extension still connecting after a backend restart is waited for", async () => {
+  const h = await harness({
+    apps: [app("aaa111", "https://a.example/")],
+    replies: { "update-hold:drain": ["The extension is not connected.", "The extension is not connected."] },
+    words: ["aaa111"],
+  });
+  assert.equal(await shipCommand(h.ctx)(), true);
+  assert.deepEqual(h.events.slice(0, 4), ["build", "update-hold:drain", "update-hold:drain", "update-hold:drain"]);
+  assert.ok(h.lines.some((line) => /not connected yet/.test(line)));
+});
+
+test("the ship ends on one summary line naming each refill's verdict", async () => {
+  const h = await harness({ apps: [app("bad", "https://a.example/"), app("good", "https://b.example/")], words: ["bad", "good"] });
+  assert.equal(await shipCommand(h.ctx)(), false);
+  assert.match(h.lines.at(-1)!, /^Ship summary: .*bad FAILED.*good ok.*1 failed/);
+});

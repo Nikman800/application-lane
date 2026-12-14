@@ -321,7 +321,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     // they touched is locked and one with a value is not rewritten.
     if (message.type === "FORM_CHANGED" && typeof message.fresh === "string") {
       const key = `${app.id}|${message.fresh}`;
-      const waiting = app.status === "awaiting-user" || (app.status === "paused" && app.note?.startsWith("You interacted with this application"));
+      // A value the site cleared after the fill ended (a resume parse run once
+      // the applicant acknowledged its dialog) empties a Ready application
+      // too: refilled like a waiting one.
+      const waiting = app.status === "awaiting-user" || (app.status === "paused" && app.note?.startsWith("You interacted with this application")) ||
+        (app.status === "ready" && message.cleared === true);
       if (waiting && !app.explicitFill && app.attempts.some((attempt) => attempt.completedAt) && !refilled.has(key)) {
         refilled.add(key);
         await uiMessage({ type: "FILL_STEP", id: app.id }).catch(() => { /* a fill already running or reviewed values pending: the applicant's Fill this step stays */ });

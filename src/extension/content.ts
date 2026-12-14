@@ -11,7 +11,7 @@ import { human } from "./content/guards";
 import { Command, pause } from "./content/core";
 import { executeCommand } from "./content/commands";
 import { checkSession, checkSubmitted, closeUnaskedLists, notePicklistUse, successFactorsSite } from "./content/watch";
-import { inspect } from "./content/inspect";
+import { inspect, SITE_CLEARED } from "./content/inspect";
 declare global {
   interface Window {
     __applicationLane?: { inspect: () => Observation; version?: string };
@@ -27,12 +27,12 @@ if (window.__applicationLane && window.__applicationLane.version !== CONTENT_VER
 // pick (Microsoft's location list draws its Work Authorization section):
 // told to the extension once the applicant has stopped, for it to fill them
 // as if Fill this step were chosen again. Never while they are still at it.
-async function announceFresh(key: string) {
+async function announceFresh(key: string, cleared = false) {
   for (let waited = 0; userAttention() && waited < 30000; waited += 300) await pause(300);
   if (userAttention() || !cs.applicationId) return;
   const ids = new Set(key.split("|"));
   const still = inspect().fields.some((f) => ids.has(f.id) && !f.value);
-  if (still) tell({ type: "FORM_CHANGED", applicationId: cs.applicationId, operation: cs.operation, documentId, fresh: key });
+  if (still) tell({ type: "FORM_CHANGED", applicationId: cs.applicationId, operation: cs.operation, documentId, fresh: key, ...(cleared ? { cleared: true } : {}) });
 }
 if (!window.__applicationLane) {
   // Leaving the page ends their last click or key too: kept, a key of theirs
@@ -161,12 +161,16 @@ if (!window.__applicationLane) {
         // careers site's resume parse, run only once the applicant
         // acknowledged its privacy dialog minutes after the fill, wrote an
         // empty URL over the profile's, and nothing filled it again.
+        // Only a value the site cleared, not any fill warning: a list that
+        // never took its value ("no exact option") started a whole extra fill.
+        const empty = observation.fields.filter((f) => !f.value && !f.protected);
+        const cleared = known.size ? empty.filter((f) => f.fillWarning === SITE_CLEARED).map((f) => f.id) : [];
         const fresh = known.size
-          ? observation.fields.filter((f) => ((!known.has(f.id) && f.required) || f.fillWarning) && !f.value && !f.protected).map((f) => f.id).sort().join("|")
+          ? empty.filter((f) => (!known.has(f.id) && f.required) || cleared.includes(f.id)).map((f) => f.id).sort().join("|")
           : "";
         if (fresh && fresh !== cs.announcedFresh) {
           cs.announcedFresh = fresh;
-          void announceFresh(fresh);
+          void announceFresh(fresh, cleared.length > 0);
         }
         const fingerprint = JSON.stringify(
           observation.fields.map((f) => [f.id, f.value, f.protected]),

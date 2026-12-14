@@ -261,6 +261,8 @@ test("legal working age in the job's country is answered for an adult where the 
   assert.equal(value(label, inUS), "Yes");
   assert.equal(profileFactAnswer(field("If you are offered employment, can you provide documentation establishing your identity and right to work in the country where this position will be based?"), inUS, now), undefined);
   assert.equal(profileFactAnswer(field("Are you legally authorized to work in the country in which this position will be based?"), inUS, now), undefined);
+  // A second question after it is not the age's to answer: "Yes" said yes to both.
+  assert.equal(profileFactAnswer(field(`${label} Will you now or in the future require sponsorship?`, list), inUS, now), undefined);
 });
 
 // "Do you intend to return to a degree-seeking program at the conclusion of

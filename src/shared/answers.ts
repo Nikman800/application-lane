@@ -510,6 +510,10 @@ export function canonicalAnswer(field: ChoiceField, raw: string | undefined): st
   // "I have no military experience" is not a veteran; read by its "I have",
   // it was taken as one (one employer's Workday).
   if (field === "veteranStatus" && /\b(no (prior )?military|never served|not a veteran|have not served|no service)\b/.test(text)) return "No";
+  // Eightfold's "I am neither a protected or non-protected US veteran" (never
+  // served) and "I am a US veteran in a non-protected status" (served, not
+  // protected): read by their "I am", both were taken as protected veterans.
+  if (field === "veteranStatus" && (/\bneither (a )?protected (or|nor) (a )?non protected\b/.test(text) || /\b(non|not (a )?) ?protected\b/.test(text))) return "No";
   // An option that only names the group ("Hispanic/Latino", beside "Not
   // Hispanic/Latino") says Yes.
   if (field === "hispanic" && /\b(hispanic|latin[oa]x?)\b/.test(text) && !/\b(not|non|no)\b/.test(text)) return "Yes";

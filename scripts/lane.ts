@@ -817,6 +817,8 @@ async function ship() {
       const result = await runQuiet("refill", ["--import", "tsx", join(packageRoot, "scripts", "lane.ts"), "refill", applicationId, "--reason", reason, "--reload", "--json"]);
       return { ok: result.code === 0, output: result.output.split("\n").slice(-30).join("\n") };
     },
+    builtCommit: async () => ((await context.distBuild()) as BuildStamp | undefined)?.commit,
+    hasRepair: async (applicationId) => Boolean((await api<Record<string, Repair>>("/v1/repairs"))[applicationId]),
     alive: (pid) => {
       try {
         process.kill(pid, 0);

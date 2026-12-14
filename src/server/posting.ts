@@ -505,9 +505,18 @@ export async function fetchPostingPage(
 }
 
 // Workday's posting place with its country: "San Jose, United States of America".
-function workdayLocation(info: { location?: string; country?: { descriptor?: string }; jobRequisitionLocation?: { country?: { descriptor?: string } } }): string | undefined {
-  const place = typeof info.location === "string" ? info.location.trim() : "";
-  const country = (info.jobRequisitionLocation?.country?.descriptor || info.country?.descriptor || "").trim();
+// Several places ("Pune or Bengaluru") each get the country, as
+// locationCountry reads every place apart: one suffix named only the last,
+// and the first city left the country unknown. Only a text descriptor
+// counts; the API's JSON is not checked, and a malformed nested one gives
+// way to the top-level one.
+function workdayLocation(info: { location?: unknown; country?: { descriptor?: unknown }; jobRequisitionLocation?: { country?: { descriptor?: unknown } } }): string | undefined {
+  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  const place = text(info.location);
+  const country = text(info.jobRequisitionLocation?.country?.descriptor) || text(info.country?.descriptor);
   if (!country || place.toLowerCase().includes(country.toLowerCase())) return place || country || undefined;
-  return place ? `${place}, ${country}` : country;
+  if (!place) return country;
+  return place.split(/(\s*(?:;|\||\n| or |\/(?=\s*[A-Z]))\s*)/)
+    .map((part, index) => (index % 2 === 0 && part.trim() ? `${part.trim()}, ${country}` : part))
+    .join("");
 }

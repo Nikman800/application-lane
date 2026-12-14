@@ -38,6 +38,12 @@ const defectSchema = z.object({
   // The current page was corrected by hand. A later refill that leaves
   // those values alone does not prove the automation defect was fixed.
   cleanedIn: z.string().max(100).optional(),
+  // The commit with its code fix, pushed and waiting for a live form to prove
+  // it (lane check --pushed): still open, but not work left undone.
+  pushedIn: z.string().max(80).optional(),
+  // Why it was taken back as a misreading (lane check --withdraw): resolved
+  // without a capture, with the reason kept on the record.
+  withdrawn: z.string().max(600).optional(),
 });
 export type Defect = z.infer<typeof defectSchema>;
 
