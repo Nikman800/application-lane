@@ -13938,6 +13938,40 @@ test("Oracle's College / University tiles that show a profile row's dates are ke
   });
 });
 
+// An Oracle account's earlier entry for a job ("Software Engineer Intern",
+// "Fabrikam 06/2023 - 09/2023") stayed beside the profile's own row for it
+// ("AI/ML Software Engineer Intern", "Fabrikam.AI 07/2023 - 09/2023"): the same
+// job twice. The older copy is deleted; a job the profile does not hold stays.
+test("Oracle's experience tile that is an older copy of a profile job is deleted, and other jobs' tiles are kept", async () => {
+  await ui({
+    type: "API",
+    path: "/v1/profile",
+    method: "PUT",
+    body: {
+      ...profile,
+      education: [],
+      work: [{ organization: "Fabrikam.AI", title: "AI/ML Software Engineer Intern", startDate: "2023-07-03", endDate: "2023-09-08", location: "", details: "" }],
+    },
+  });
+  const body = oracleCollegeRegion(["Python Software Engineer  04/2025 - Present", "Software Engineer Intern  06/2023 - 09/2023", "AI/ML Software Engineer Intern  07/2023 - 09/2023"])
+    .replace('aria-label="College / University "', 'aria-label="Experience "')
+    .replace("<span class=\"button__label\">Add Education</span>", "<span class=\"button__label\">Add Experience</span>")
+    .replace(">04/2025 - Present<", ">Contoso Labs\n04/2025 - Present<")
+    .replace(">06/2023 - 09/2023<", ">Fabrikam\n06/2023 - 09/2023<")
+    .replace(">07/2023 - 09/2023<", ">Fabrikam.AI\n07/2023 - 09/2023<");
+  await context.route(`${oracleOrigin}/**`, (route) => route.fulfill({ contentType: "text/html", body }));
+  const page = await context.newPage();
+  await page.goto(`${oracleOrigin}/hcmUI/CandidateExperience/en/sites/CX_1/job/1/apply/section/2`);
+  await enqueue([page]);
+  await expect.poll(async () => (await state()).applications[0].status, { timeout: 60000 }).toMatch(/^(awaiting-user|ready)$/);
+  const result = await page.evaluate(() => ({
+    deleted: (window as any).deleted,
+    left: [...document.querySelectorAll(".apply-flow-profile-item-tile__summary")].map((tile) => tile.getAttribute("aria-label")),
+  }));
+  expect(result.deleted, "the older copy of the profile's job is deleted").toEqual(["Software Engineer Intern  06/2023 - 09/2023"]);
+  expect(result.left).toEqual(expect.arrayContaining(["Python Software Engineer  04/2025 - Present", "AI/ML Software Engineer Intern  07/2023 - 09/2023"]));
+});
+
 test("Oracle's College / University entry form opened for the second profile row is filled with that row, not the first", async () => {
   await ui({
     type: "API",

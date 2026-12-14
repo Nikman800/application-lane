@@ -29,6 +29,7 @@ import { sameStreet, streetOption } from "../../shared/answers";
 import { profileLanguages } from "../../shared/languages";
 import { degreeAliases } from "../../shared/education";
 import { MONTH_NAMES_LOWER } from "../../shared/dates";
+import { sameEmployer } from "../../shared/standing";
 
 export type FillStatus =
   // caution: the value was written, but the applicant should look at it.
@@ -1809,10 +1810,37 @@ function matchHistoryRows(
 // two schools). Returns the tiles that are left. The confirmation Oracle may
 // ask for is handled as any dialog with a Delete / Yes / OK button: its
 // markup was not captured.
+// An Oracle experience tile ("Software Engineer Intern" over "Contoso
+// 06/2023 - 09/2023") that is an older copy of one of the profile's jobs: the
+// same employer, the only profile job there, dates that overlap, but another
+// title or other dates. It was left beside the profile's own row, the same job
+// twice (an Oracle account's earlier "Contoso" entry beside the profile's
+// "Contoso.AI").
+function outdatedJobTile(tile: Element, work: Profile["work"]): boolean {
+  if (tile.matches('[class*="beautiful-timeline-item"]')) return false;
+  const title = tile.querySelector(".apply-flow-profile-item-tile__summary-title")?.textContent?.replace(/\s+/g, " ").trim() || "";
+  const subtitle = tile.querySelector(".apply-flow-profile-item-tile__summary-subtitle")?.textContent?.replace(/\s+/g, " ").trim() || "";
+  const found = subtitle.match(/^(.+?)\s+(\d{2})\/(\d{4})\s*-\s*(?:(\d{2})\/(\d{4})|present)$/i);
+  if (!title || !found) return false;
+  const [, employer, startMonth, startYear, endMonth, endYear] = found;
+  const start = `${startYear}-${startMonth}`;
+  const end = endYear ? `${endYear}-${endMonth}` : "9999-12";
+  const same = work.filter((row) => row.organization && sameEmployer(row.organization, employer) === "same");
+  if (same.length !== 1) return false;
+  const row = same[0];
+  const rowStart = row.startDate?.slice(0, 7) || "";
+  const rowEnd = row.current || !row.endDate ? "9999-12" : row.endDate.slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(rowStart) || rowStart > end || start > rowEnd) return false;
+  const sameTitle = normalize(title) === normalize(row.title || "");
+  const sameName = normalize(employer) === normalize(row.organization);
+  return !(sameTitle && sameName && start === rowStart && end === rowEnd);
+}
+
 async function removeDamagedTiles(
   tiles: Element[],
   globals: GlobalConfig,
   options: InterpreterOptions,
+  work?: Profile["work"],
 ): Promise<Element[]> {
   // A timeline tile has no label: it is named by its title, subtitle and
   // dates ("From August 2025 to May 2027"), all of which a duplicate repeats.
@@ -1828,6 +1856,7 @@ async function removeDamagedTiles(
     const name = label(tile);
     if (!name) return false;
     if (/^unnamed\b/i.test(name)) return true;
+    if (work?.length && outdatedJobTile(tile, work)) return true;
     const key = `${tile.closest('[role="region"]')?.getAttribute("aria-label") || ""}|${name}`;
     if (seen.has(key)) return true;
     seen.add(key);
@@ -3137,6 +3166,7 @@ async function fillRowChoice(
         paths(selector.savedRowPath).flatMap((path) => queryXPathAll(root, path, context)),
         globals,
         options,
+        collection === "experience" ? profile.work : undefined,
       );
       // Oracle's timeline cards give the dates in words: "From March 2026 to
       // No date provided". Read as a tile's "03 2026 present".
