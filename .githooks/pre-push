@@ -7,4 +7,22 @@
 root="$(git rev-parse --show-toplevel)"
 refs="$(cat)"
 printf '%s\n' "$refs" | node "$root/scripts/report-push-check.mjs" || exit 1
+# Refuses a push whose commit does not type-check (2026-12-14: a fix pushed
+# without the type check failed CI). The pushed commit's own files are
+# checked, not the working tree, so unfinished edits beside it don't count.
+# LANE_SKIP_TYPECHECK=1 skips it.
+if [ "$LANE_SKIP_TYPECHECK" != 1 ]; then
+  for sha in $(printf '%s\n' "$refs" | awk '$2 !~ /^0+$/ { print $2 }' | sort -u); do
+    tree="$(mktemp -d)"
+    git -C "$root" archive "$sha" | tar -x -C "$tree" && ln -s "$root/node_modules" "$tree/node_modules" &&
+      (cd "$tree" && node "$root/node_modules/typescript/bin/tsc" --noEmit -p .) > "$tree.log" 2>&1
+    status=$?
+    if [ $status -ne 0 ]; then
+      echo "Push refused: commit $(git -C "$root" rev-parse --short "$sha") does not type-check:" >&2
+      grep -m 20 "error TS" "$tree.log" >&2 || tail -20 "$tree.log" >&2
+    fi
+    rm -rf "$tree" "$tree.log"
+    [ $status -eq 0 ] || exit 1
+  done
+fi
 printf '%s\n' "$refs" | exec node "$root/scripts/leak-check.mjs" --push

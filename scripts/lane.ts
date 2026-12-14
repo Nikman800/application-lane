@@ -883,9 +883,10 @@ if (!run) {
   refresh <application> reload its page, as after a reload (not while it is being filled)
   details <application> [--title "<title>"] [--posting <link>] [--company "<name>"]
                       change its job title, posting link or employer, as the panel card's edit does
-  ship [<application>…] [--reason repair|profile|page]
-                      build, load it between fills (queued fills held back meanwhile), then refill each
-                      one (sites in parallel); a second ship while one runs joins it
+  ship [<application>…] [--reason repair|profile|page] [--now]
+                      build, wait (holding nothing) until the applicant's own fills are done, load it
+                      between fills, then refill each one (sites in parallel); a second ship while one
+                      runs joins it; --now holds the applicant's queued fills at once instead of waiting
   repair <application> --report <id> | --capture <id> | --defect "<what>"
                       open a repair from what shows the problem (needs fixing)
   repair-next [<application>] [--json]  inspect the oldest actionable repair, or the named repair

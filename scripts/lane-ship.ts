@@ -1,4 +1,4 @@
-// lane ship [<app>…] [--reason repair|profile|page]
+// lane ship [<app>…] [--reason repair|profile|page] [--now]
 //
 // Gets a fix onto the applicant's pages in one command: builds the extension
 // into a staging folder, holds new fills back (they wait queued, then start
@@ -16,6 +16,12 @@
 // build, if the first had already started building), and it prints its own
 // results when they are in. The record of who is running and what waits is
 // ship.json in the data folder.
+//
+// The applicant's own fills come first (2026-12-14): a ship held the queue
+// while the applicant waited on five fills ("Why is this queued?"), and their
+// reload to free them killed all five. Before it holds anything, a ship now
+// waits, holding nothing, until no application it was not asked to refill is
+// queued or being filled. --now skips that wait and holds the fills at once.
 import { open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -62,9 +68,14 @@ export type ShipContext = {
 export const QUIET_WAIT_MS = 6 * 60_000;
 // How long the reloaded extension has to answer on the new build.
 export const RECONNECT_MS = 120_000;
+// How long a ship waits, holding nothing, for the applicant's own fills to
+// finish before it gives up and says so.
+export const APPLICANT_WAIT_MS = 20 * 60_000;
 const BUSY = ["inspecting", "preparing", "filling"];
+const APPLICANT_BUSY = ["queued", ...BUSY];
 const flagValues = (words: string[], flag: string) => words.flatMap((word, index) => (words[index - 1] === flag ? [word] : []));
-const positional = (words: string[]) => words.filter((word, index) => !word.startsWith("--") && !words[index - 1]?.startsWith("--"));
+// --reason takes a value; --now does not.
+const positional = (words: string[]) => words.filter((word, index) => !word.startsWith("--") && words[index - 1] !== "--reason");
 // The site whose fills share a limit, as the extension's queue counts it
 // (queue.ts fillSite): an origin, or every UKG Pro board as one.
 export function fillSite(url: string) {
@@ -152,6 +163,24 @@ export function shipCommand(ctx: ShipContext) {
       await sleep(3000);
     }
   }
+  // Waits, holding nothing, until no application but the ones this round
+  // refills is queued or being filled.
+  async function applicantIdle(ours: Set<string>) {
+    const started = now();
+    let said = 0;
+    for (;;) {
+      const theirs = (await ctx.snapshot()).applications.filter((app) => APPLICANT_BUSY.includes(app.status) && !ours.has(app.id));
+      if (!theirs.length) return;
+      const names = theirs.map(ctx.name).slice(0, 3).join(", ") + (theirs.length > 3 ? ` and ${theirs.length - 3} more` : "");
+      if (now() - started >= APPLICANT_WAIT_MS)
+        throw new Error(`The applicant's fills kept running for ${Math.round(APPLICANT_WAIT_MS / 60_000)} minutes (${names}). Nothing was held or swapped. Ship again when they are idle, or with --now once the applicant agrees.`);
+      if (now() - said >= 60_000) {
+        print(`Waiting for the applicant's fills, holding nothing: ${names}. (--now holds them instead.)`);
+        said = now();
+      }
+      await sleep(10_000);
+    }
+  }
   async function legacyQuiet() {
     const started = now();
     for (;;) {
@@ -193,6 +222,10 @@ export function shipCommand(ctx: ShipContext) {
     await phase("building");
     print("Building into the staging folder…");
     await ctx.build();
+    if (!ctx.words.includes("--now")) {
+      await phase("waiting for the applicant's fills");
+      await applicantIdle(new Set(wanted.keys()));
+    }
     await phase("waiting for a quiet moment");
     const mode = await quiet();
     if (mode === "legacy") {

@@ -4,7 +4,7 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DRAIN_MS, LOCK_MS, holdsFills, nextHold } from "../src/shared/reload-gate";
-import { QUIET_WAIT_MS, bySite, shipCommand, type ShipContext, type ShipState } from "../scripts/lane-ship";
+import { APPLICANT_WAIT_MS, QUIET_WAIT_MS, bySite, shipCommand, type ShipContext, type ShipState } from "../scripts/lane-ship";
 import type { QueueSnapshot, QueueSummaryItem } from "../src/shared/model";
 
 const T = 1_000_000;
@@ -229,4 +229,37 @@ test("a ship whose runner died takes over its waiting requests", async () => {
   assert.ok(h.events.includes("refill:aaa111") && h.events.includes("refill:bbb222"));
   const state = JSON.parse(await readFile(join(stateDir, "ship.json"), "utf8")) as ShipState;
   assert.ok(state.done.orphan?.results[0]?.ok);
+});
+
+// 2026-12-14: a ship held the queue while the applicant waited on five fills;
+// their reload to free it killed all five. A ship now waits, holding nothing,
+// until the applicant's own fills are done.
+test("a ship waits, holding nothing, while the applicant's own fills run, then ships", async () => {
+  // The first two snapshots are the name check and the round's; the next
+  // three show the applicant's fill still running.
+  const h = await harness({ apps: [app("aaa111", "https://a.example/")], words: ["aaa111"], busySnapshots: 5 });
+  assert.equal(await shipCommand(h.ctx)(), true);
+  assert.deepEqual(h.events.slice(0, 4), ["build", "update-hold:drain", "update-hold:lock", "swap"], "nothing is held until the applicant's fill ends");
+  assert.ok(h.lines.some((line) => /^Waiting for the applicant's fills, holding nothing: busy\./.test(line)));
+});
+
+test("an application the ship refills does not count as the applicant's fill", async () => {
+  const h = await harness({ apps: [app("aaa111", "https://a.example/", "filling")], words: ["aaa111"] });
+  assert.equal(await shipCommand(h.ctx)(), true);
+  assert.ok(!h.lines.some((line) => /Waiting for the applicant's fills/.test(line)));
+});
+
+test("--now holds the applicant's fills at once, as before", async () => {
+  const h = await harness({ apps: [app("aaa111", "https://a.example/")], words: ["--now", "aaa111"], busySnapshots: 50 });
+  assert.equal(await shipCommand(h.ctx)(), true);
+  assert.deepEqual(h.events.slice(0, 2), ["build", "update-hold:drain"]);
+  assert.ok(!h.lines.some((line) => /Waiting for the applicant's fills/.test(line)));
+  assert.ok(h.events.includes("refill:aaa111"), "--now before the application still names it");
+});
+
+test("fills that keep running past the wait fail the ship with nothing held or swapped", async () => {
+  const h = await harness({ apps: [app("aaa111", "https://a.example/")], words: ["aaa111"], busySnapshots: 10_000 });
+  await assert.rejects(shipCommand(h.ctx)(), /The applicant's fills kept running for 20 minutes \(busy\)\. Nothing was held or swapped/);
+  assert.deepEqual(h.events, ["build"]);
+  assert.equal(APPLICANT_WAIT_MS, 20 * 60_000);
 });
