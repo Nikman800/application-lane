@@ -198,7 +198,7 @@ export function shipCommand(ctx: ShipContext) {
       const reply = await ctx.send("reload");
       if (reply.ok) return;
       if (!/^Not reloaded:/.test(reply.error || "") || now() >= until)
-        throw new Error(`The new build is in dist/extension, but the extension did not reload: ${reply.error}. Run lane reload when it can.`);
+        throw new Error(`The new build is in dist/extension, but the extension did not reload: ${reply.error}. Ship again when it can: lane ship builds and reloads.`);
       await sleep(2000);
     }
   }
