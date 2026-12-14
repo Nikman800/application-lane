@@ -1396,7 +1396,10 @@ function pageSectionFor(element: Control): {
   const card = element.closest('[class*="apply-form-array-card__"]');
   const module = card?.closest('[class*="applyFormModuleWrapper__"]');
   const moduleTitle = cleanLabel(module?.querySelector(".applyFormModuleWrapper-text")?.textContent || "");
-  if (card && module && moduleTitle)
+  // A module of projects (its cards "Project name", "Title", dates) is no
+  // job's and no school's: as rows of "Project Experience" they were written
+  // over with the saved jobs. Its fields stay twins, as the site filled them.
+  if (card && module && moduleTitle && !/\bprojects?\b/i.test(moduleTitle))
     return {
       section: moduleTitle.slice(0, 500),
       index: Math.max(0, [...module.querySelectorAll('[class*="apply-form-array-card__"]')].indexOf(card)),

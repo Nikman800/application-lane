@@ -8248,6 +8248,7 @@ test("ByteDance's Mobile code and number, date ranges and experience cards are t
       body: `<!doctype html><html><head><title>Apply</title></head><body><div class="resumeEditForm saasResumeEditForm"><div class="resumeEditForm-wrapper"><form autocomplete="off">
         ${section("Basic Information", item("mobile", "Mobile", mobile))}
         ${section("Internship Experience", `<div id="formily-item-internship_list" class="ud-formily-item"><div class="ud-formily-item-control"><div class="ud-formily-item-control-content"><div class="ud-formily-item-control-content-component">${card("Acme", "SWE Intern", "2024-05", "2024-07")}${card("Old Club", "Officer", "2019-08", "2020-05")}</div></div></div></div>`)}
+        ${section("Project Experience", `<div id="formily-item-project_list" class="ud-formily-item"><div class="ud-formily-item-control"><div class="ud-formily-item-control-content"><div class="ud-formily-item-control-content-component"><div class="apply-form-array-card__3QF2H"><div class="apply-form-array-card-content__eZqzM"><div class="register-form-group-wrapper">${item("project_name", "Project name", text("project_name", "Rover Sim"))}${item("title", "Title", text("project_title", "Project Lead"))}${item("start_end_time", "Start &amp; end date", range("2021-10", "2022-05"))}</div></div></div></div></div></div></div>`)}
       </form></div></div></body></html>`,
     }),
   );
@@ -8266,11 +8267,18 @@ test("ByteDance's Mobile code and number, date ranges and experience cards are t
     ["Title", "Internship Experience", 1],
     ["Start date", "Internship Experience", 1],
     ["End date", "Internship Experience", 1],
+    ["Project name", "", 0],
+    ["Title", "", 0],
+    ["Start date", "", 0],
+    ["End date", "", 0],
   ]);
   await enqueue([page]);
   await expect(page.locator('input[data-form-field-name="mobile"]')).toHaveValue(/6025550101|602.?555.?0101/, { timeout: 45_000 });
   await expect(page.locator('input[data-form-field-name="title"]').first()).toHaveValue("Software Engineer Intern");
   await expect(page.locator(".throne-biz-date-range-picker-input input").nth(1)).toHaveValue("2024-08");
+  // A project is no job: its card keeps what the site filled.
+  await expect(page.locator('input[data-form-field-name="project_title"]')).toHaveValue("Project Lead");
+  await expect(page.locator(".throne-biz-date-range-picker-input input").nth(4)).toHaveValue("2021-10");
 });
 
 // Apple's Add Resume step shows the résumé saved on the candidate's
