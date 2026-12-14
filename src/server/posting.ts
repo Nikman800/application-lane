@@ -282,7 +282,10 @@ export function postingEndpoint(raw: string): Endpoint | undefined {
               title: info.title,
               // "100 Intel Corporation": Workday prefixes a company code.
               company: body.hiringOrganization?.name?.replace(/^\d+\s+/, "") || undefined,
-              location: info.location,
+              // "San Jose" alone names no country (there is one in Costa
+              // Rica): the requisition's own country goes after it, so the
+              // fill knows the job's country (working age, authorization).
+              location: workdayLocation(info),
               description: htmlText(info.jobDescription || ""),
             }
           : undefined;
@@ -499,4 +502,12 @@ export async function fetchPostingPage(
     const posting = postingFromPage(html);
     return posting && { ...posting, title: posting.title.slice(0, 300), description: posting.description.slice(0, 25_000), source: "Posting page" };
   }
+}
+
+// Workday's posting place with its country: "San Jose, United States of America".
+function workdayLocation(info: { location?: string; country?: { descriptor?: string }; jobRequisitionLocation?: { country?: { descriptor?: string } } }): string | undefined {
+  const place = typeof info.location === "string" ? info.location.trim() : "";
+  const country = (info.jobRequisitionLocation?.country?.descriptor || info.country?.descriptor || "").trim();
+  if (!country || place.toLowerCase().includes(country.toLowerCase())) return place || country || undefined;
+  return place ? `${place}, ${country}` : country;
 }

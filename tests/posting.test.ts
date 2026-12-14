@@ -89,6 +89,16 @@ test("each ATS response becomes the posting's title, company and description", a
   });
   assert.deepEqual([workday?.title, workday?.company], ["Software Intern", "Intel Corporation"]);
 
+  // "San Jose" alone names no country: the requisition's country goes after it.
+  const placed = await fetchPosting(["https://acme.wd5.myworkdayjobs.com/en-US/external/job/San-Jose/Graduate-Engineer_R1"], {
+    fetch: respond({
+      jobPostingInfo: { title: "Graduate Engineer", location: "San Jose", jobDescription: `<p>${long}</p>`,
+        country: { descriptor: "United States of America", id: "x" },
+        jobRequisitionLocation: { descriptor: "San Jose", country: { descriptor: "United States of America", id: "x", alpha2Code: "US" } } },
+    }),
+  });
+  assert.equal(placed?.location, "San Jose, United States of America", "the Workday location names its country");
+
   const oracle = await fetchPosting(["https://egug.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/26011784"], {
     fetch: respond({
       items: [{ Title: "Campus Intern", PrimaryLocation: "Phoenix", ExternalDescriptionStr: `<p>${long}</p>`, ExternalQualificationsStr: "<ul><li>Python</li></ul>" }],
