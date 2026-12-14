@@ -224,7 +224,7 @@ export function FilledList({ app }: { app: Pick<Application, "ownWrites" | "site
           <li key={index}>
             <strong>{entry.section && entry.index !== undefined ? `${entry.section} ${entry.index + 1}: ` : ""}{entry.label}</strong>
             {entry.value && <>: {entry.value.length > 120 ? `${entry.value.slice(0, 117).trimEnd()}…` : entry.value}</>}
-            <small className="fill-source">{fillSources[entry.source || ""] || "Filled by Lane"}{caution.has(entry.label) ? ` · ${caution.get(entry.label)}` : ""}</small>
+            <small className="fill-source">{fillSources[entry.source || ""] || "Filled by Lane"}{entry.basis ? ` · ${entry.basis}` : ""}{caution.has(entry.label) ? ` · ${caution.get(entry.label)}` : ""}</small>
           </li>
         ))}
       </ul>

@@ -312,7 +312,7 @@ export async function applyFrame(app: Application, frame: Frame, proposed: Propo
       const held = readBack.get(written.id);
       const value = held && !held.protected && !held.invalid && held.value ? held.value : proposal.value;
       const row = field.section && field.index !== undefined ? { section: field.section, index: field.index } : {};
-      const entry = { label: field.label.slice(0, 300), value: value.slice(0, 1000), ...row, ...(proposal.source ? { source: proposal.source } : {}) };
+      const entry = { label: field.label.slice(0, 300), value: value.slice(0, 1000), ...row, ...(proposal.source ? { source: proposal.source } : {}), ...(proposal.basis ? { basis: proposal.basis.slice(0, 220) } : {}) };
       app.ownWrites = [...(app.ownWrites || []).filter((other) => !(other.label === entry.label &&
         other.value === entry.value && other.section === entry.section && other.index === entry.index)), entry].slice(-300);
     }

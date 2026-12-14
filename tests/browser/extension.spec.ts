@@ -24507,7 +24507,7 @@ test("the card lists the fields the fill filled and how, folded above Needs you"
   await filled.locator("summary").click();
   const first = filled.locator("li", { hasText: "First name" });
   await expect(first).toContainText(profile.firstName);
-  await expect(first.locator(".fill-source"), "how it was filled").toHaveText("From your profile");
+  await expect(first.locator(".fill-source"), "how it was filled, and from which profile fact").toHaveText("From your profile · Profile: First name");
 });
 
 // A report being written survives a reload of the extension (which reopens

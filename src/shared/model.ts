@@ -522,7 +522,7 @@ export type Observation = {
   // that keeps the form apart from the posting, usually the posting.
   referrer?: string;
 };
-export const CONTENT_VERSION = "2026-12-14-oracle-outdated-tile";
+export const CONTENT_VERSION = "2026-12-14-filled-basis";
 export type Proposal = {
   fieldId: string;
   value: string;
@@ -546,6 +546,8 @@ export type Proposal = {
   expectedValue: string;
   revision: number;
   source: string;
+  // The profile fact it came from, for the card's Filled list.
+  basis?: string;
 };
 export const generationSchema = z.object({
   // A fit check reads the posting and profile without preparing or filling forms.
@@ -835,7 +837,7 @@ export type FillAttempt = {
 export type RowPick = { fieldId: string; value: string; label: string };
 // source: how it was filled (a Proposal's source, "site-rule"), for the card's
 // Filled list.
-export type OwnWrite = { label: string; value: string; section?: string; index?: number; source?: string };
+export type OwnWrite = { label: string; value: string; section?: string; index?: number; source?: string; basis?: string };
 export type Application = {
   id: string;
   tabId?: number;

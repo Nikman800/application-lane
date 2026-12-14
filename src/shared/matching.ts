@@ -2700,6 +2700,7 @@ function ownProposals(fields: Field[], profile: Profile): Proposal[] {
     // picked again every pass.
     if (field.siteValue && firstAddressLine.test(normalize(field.label)) && answer.value === profile.address && sameStreet(field.value, answer.value))
       return [];
+    const basis = answerBasis(field, answer.value, profile);
     return [
       {
         fieldId: field.id,
@@ -2709,9 +2710,37 @@ function ownProposals(fields: Field[], profile: Profile): Proposal[] {
         expectedValue: field.value,
         revision: field.revision,
         source: "confirmed-profile" as const,
+        ...(basis ? { basis } : {}),
       },
     ];
   });
+}
+
+// The profile fact a value came from, for the card's Filled list (the
+// applicant asked which fact had answered a question): a saved answer to
+// the same question, else the profile detail holding that value, else the
+// topic the question was read as.
+const basisLabels: Record<string, string> = {
+  firstName: "First name", lastName: "Last name", preferredName: "Preferred name", email: "Email", phone: "Phone",
+  address: "Address", addressLine2: "Address line 2", city: "City", state: "State", postalCode: "Postal code", country: "Country",
+  linkedin: "LinkedIn", github: "GitHub", website: "Website", currentCompany: "Current company", veteranStatus: "Veteran status",
+  disabilityStatus: "Disability status", gender: "Gender", ethnicity: "Race or ethnicity", age18OrOlder: "18 or older",
+  willingToRelocate: "Willing to relocate", pronouns: "Pronouns",
+};
+export function answerBasis(field: Pick<Field, "label">, value: string, profile: Profile): string | undefined {
+  const topic = questionTopic(field.label);
+  const said = normalize(value);
+  const saved = profile.answers.find((entry) => normalize(entry.question) === normalize(field.label)) ||
+    (topic ? profile.answers.find((entry) => questionTopic(entry.question) === topic) : undefined);
+  if (saved) return `Saved answer: ${saved.question.slice(0, 120)} → ${saved.answer.slice(0, 60)}`;
+  for (const [key, label] of Object.entries(basisLabels)) {
+    const held = (profile as unknown as Record<string, unknown>)[key];
+    if (typeof held === "string" && held.trim() && normalize(held) === said) return `Profile: ${label}`;
+  }
+  if (topic === "start" && profile.availableFrom) return `Profile: Available from (${profile.availableFrom})`;
+  if (topic === "priorEmployment" && profile.neverWorkedForApplyingCompanies) return "Profile: never worked for a company applied to";
+  if (topic) return `Profile: ${topic.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()}`;
+  return undefined;
 }
 // The access to ask Chrome for when a page at this origin is to be read: its
 // whole site. One application crosses hosts of one site (a posting on www,

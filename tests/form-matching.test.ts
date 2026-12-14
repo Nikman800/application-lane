@@ -3344,6 +3344,22 @@ test("questions about the company applied to and its family are No for an applic
   assert.equal(ask("Which best describes your current status with Acme Motors, LLC or one of its related companies?", statuses, unsaid), undefined);
 });
 
+// A Workday questionnaire's "What is the earliest date you are available for
+// work?", a date of three spin boxes (Month, Day, Year): left with "Your
+// profile has no answer for it yet" though availability is "immediately".
+test("Workday's 'earliest date you are available for work' takes today for an applicant available immediately", () => {
+  const now = Object.assign(profileSchema.parse({ ...profile, availableFrom: "immediately" }), { applyingTo: { country: "US", company: "Acme", title: "Intern" } });
+  const label = "What is the earliest date you are available for work?";
+  const parts = ["Month", "Day", "Year"].map((part) => ({ ...field(`${label}: ${part}`, { kind: "spinbutton", required: true }), id: part }));
+  const filled = proposals(parts, now);
+  assert.equal(filled.length, 3, "each part of the earliest-available date is filled");
+  const today = new Date();
+  const [month, day, year] = filled;
+  assert.ok([month.value, ...(month.choices || [])].includes(String(today.getMonth() + 1)), "the month offers its number for the spin box");
+  assert.equal(Number(day.value), today.getDate());
+  assert.equal(Number(year.value), today.getFullYear());
+});
+
 // A Workday questionnaire asks whether the applicant can perform the essential
 // functions, then whether the company would need to provide accommodations.
 // The saved Yes to the first was given to the second: "Yes", accommodations needed.
@@ -3352,6 +3368,9 @@ test("the saved essential-functions Yes answers only that question, never whethe
   const ask = (label: string) => proposals([field(label, { kind: "combobox", options: [], required: true })], saved)[0]?.value;
   assert.equal(ask("Are you able to perform all of the essential functions of the job for which you are applying with or without reasonable accommodation?"), "Yes");
   assert.equal(ask("If hired, are there any accommodations the company would need to provide so that you can perform all the essential functions and duties of the position being applied for?"), undefined, "the accommodations question is not answered from the essential-functions Yes");
+  // The card names the saved answer the Yes came from.
+  const first = proposals([field("Are you able to perform all of the essential functions of the job for which you are applying with or without reasonable accommodation?", { kind: "combobox", options: [], required: true })], saved)[0];
+  assert.equal(first?.basis, "Saved answer: Can you perform the essential job functions with or without reasonable accommodation? → Yes", "the answer names the saved answer it came from");
 });
 
 // JazzHR: "Have you ever worked at Acme Partners? Full-time, part-time, or as a
