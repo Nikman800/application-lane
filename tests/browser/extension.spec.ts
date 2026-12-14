@@ -10629,10 +10629,10 @@ test("a Workable resume dropzone that asks for a file again gets the resume, tho
   // Shown again, it is uploaded: a further fill leaves it.
   const app = async () => (await state()).applications.find((item: { url: string }) => item.url.includes("DROP456CD"));
   await expect.poll(async () => (await app())?.attempts.at(-1)?.completedAt, { timeout: 30000 }).toBeTruthy();
-  const before = (await app()).attempts.length;
+  const before = (await app())!.attempts.length;
   await enqueue([page]);
-  await expect.poll(async () => (await app()).attempts.length, { timeout: 30000 }).toBeGreaterThan(before);
-  await expect.poll(async () => (await app()).attempts.at(-1)?.completedAt, { timeout: 45000 }).toBeTruthy();
+  await expect.poll(async () => (await app())!.attempts.length, { timeout: 30000 }).toBeGreaterThan(before);
+  await expect.poll(async () => (await app())!.attempts.at(-1)?.completedAt, { timeout: 45000 }).toBeTruthy();
   expect(await page.evaluate(() => (window as any).uploads.length), "a resume the dropzone shows is not uploaded again").toBe(2);
   await page.close();
 });
@@ -18720,6 +18720,49 @@ test("Tesla's graduation calendar uses the saved role override and skips Markdow
   await expect(page.locator("#grad")).toHaveValue(`December 13, ${graduating}`, { timeout: 60000 });
   await expect.poll(async () => (await state()).applications.find((app) => app.url === page.url())?.status, { timeout: 30000 }).toMatch(/ready|awaiting-user/);
   await expect(page.locator("#assessment")).toHaveValue("");
+});
+
+// one employer's posting opened its form in a new tab, and the form sent the
+// tab to sign in (its own sign-in page, then LinkedIn's and back) before it
+// showed. The sign-in pages were taken for pages reached in the tab, so the
+// posting that opened it was passed over, and the posting link was guessed
+// from the form's address.
+test("a form whose new tab signed in on the way still takes the posting that opened it", async () => {
+  const posting = `${atsOrigins[1]}/acme/jobs/5151515151`;
+  const form = `${atsOrigins[2]}/en/resume/5151515151/apply`;
+  await context.route(`${atsOrigins[1]}/acme/**`, (route) => route.fulfill({ contentType: "text/html",
+    body: `<!doctype html><title>Storage Engineer - Acme</title><main><h1>Storage Engineer</h1><p>Acme builds distributed storage for rocket telemetry and needs engineers who write careful Go services.</p>
+      <a id="apply" href="${form}" target="_blank">Apply to this job</a></main>` }));
+  await context.route(`${atsOrigins[2]}/en/**`, (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/apply") && !(route.request().headers().cookie || "").includes("signed=1"))
+      return route.fulfill({ contentType: "text/html", body: `<!doctype html><title>Apply</title><script>location.replace('/en/login?redirect_path=' + encodeURIComponent('/en/resume/5151515151/apply'))</script>` });
+    // Back from LinkedIn with its context: signed in, on to the form.
+    if (url.pathname === "/en/login" && url.searchParams.has("context"))
+      return route.fulfill({ contentType: "text/html", body: `<!doctype html><title>Sign in</title><script>document.cookie = 'signed=1; path=/'; setTimeout(() => location.replace('/en/resume/5151515151/apply'), 200)</script>` });
+    if (url.pathname === "/en/login")
+      return route.fulfill({ contentType: "text/html", body: `<!doctype html><title>Sign in</title><script>setTimeout(() => location.assign('${atsOrigins[3]}/uas/login?session_redirect=x'), 200)</script>` });
+    return route.fulfill({ contentType: "text/html", body: `<!doctype html><title>Apply</title><form><label>Full name <input name="name"></label></form>` });
+  });
+  await context.route(`${atsOrigins[3]}/**`, (route) => {
+    const url = new URL(route.request().url());
+    return route.fulfill({ contentType: "text/html", body: url.pathname === "/uas/login"
+      ? `<!doctype html><title>LinkedIn Login, Sign in | LinkedIn</title><script>setTimeout(() => location.assign('/oauth/v2/login-success?app_id=1'), 200)</script>`
+      : `<!doctype html><title>LinkedIn Login, Sign in | LinkedIn</title><script>setTimeout(() => location.assign('${atsOrigins[2]}/en/login?context=abc'), 200)</script>` });
+  });
+  const page = await context.newPage();
+  await page.goto(posting);
+  const [opened] = await Promise.all([context.waitForEvent("page"), page.click("#apply")]);
+  await opened.waitForURL(/oauth\/v2\/login-success/, { timeout: 15000 });
+  await opened.waitForURL(form, { timeout: 15000 });
+  await opened.waitForLoadState();
+  const tabId = await panel.evaluate(async (wanted) => (await chrome.tabs.query({})).find((tab) => tab.url === wanted)!.id!, opened.url());
+  await ui({ type: "TRACK_TAB", tabId });
+  const app = (await state()).applications.find((a: { url: string }) => a.url === form)!;
+  expect(app.postingUrl, "the posting that opened the form is its posting").toBe(posting);
+  expect(app.sourceDescription).toContain("distributed storage for rocket telemetry");
+  await page.close();
+  await opened.close();
 });
 
 // Reports from one employer's, one employer's and one employer's forms: an

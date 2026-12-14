@@ -400,17 +400,25 @@ export async function leadingPage(tab: chrome.tabs.Tab, observation?: Observatio
   // A page of the application itself (step 1 is the referrer of step 2) is
   // not where it was reached from.
   const own = new Set([tab.url, app?.url, app?.sourceUrl, ...(app?.tabs || []).map((related) => related.url)].filter(Boolean).map((url) => canonicalURL(url!)));
+  const signIn = (url: string) => {
+    const { hostname, pathname } = new URL(url);
+    return /^(login|accounts|auth|sso|signin)\.|(^|\.)(okta|auth0|microsoftonline)\.com$/.test(hostname) ||
+      /\b(log-?in|sign-?in|sso|oauth|authorize)\b/i.test(pathname);
+  };
   const usable = (url?: string) => {
     if (!url || !/^https:/.test(url) || own.has(canonicalURL(url))) return false;
     const { hostname, pathname } = new URL(url);
-    return pathname.length > 1 &&
-      !/(^|\.)(google|bing|duckduckgo|yahoo)\.[a-z.]+$|^(login|accounts|auth|sso|signin)\.|(^|\.)(okta|auth0|microsoftonline)\.com$/.test(hostname) &&
-      !/\b(log-?in|sign-?in|sso|oauth|authorize)\b/i.test(pathname);
+    return pathname.length > 1 && !/(^|\.)(google|bing|duckduckgo|yahoo)\.[a-z.]+$/.test(hostname) && !signIn(url);
   };
   // The tab that opened this one led to the tab's first page, not to a page
   // reached in it since: Simplify's list on GitHub opened Oracle's posting,
   // which led to its form, and the list was read as the posting.
-  const before = tab.id !== undefined && tab.url ? (await visitedPages(tab.id)).filter((url) => canonicalURL(url) !== canonicalURL(tab.url!)) : [];
+  // A sign-in on the way is not such a page: one employer's posting opened its
+  // form in a new tab, the form sent it to sign in through LinkedIn and back,
+  // and the posting was left for a guess from the form's address.
+  const before = tab.id !== undefined && tab.url
+    ? (await visitedPages(tab.id)).filter((url) => canonicalURL(url) !== canonicalURL(tab.url!) && !(/^https?:/.test(url) && signIn(url)))
+    : [];
   if (tab.openerTabId !== undefined && !before.length) {
     const opener = await chrome.tabs.get(tab.openerTabId).catch(() => undefined);
     if (opener?.id !== undefined && usable(opener.url) && !applicationForTab(opener.id)) {

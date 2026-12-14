@@ -7,9 +7,9 @@ import { genericTitle, singlePostingUrl } from "../src/shared/titles";
 // drafted for a job of that name.
 test("a sign-in, profile or home page's heading names no job", () => {
   const url = "https://career5.successfactors.example/portalcareer?company=acme";
-  for (const title of ["Candidate Profile", "Your session has expired.", "Your session is about to time out.", "Sign In", "Career Opportunities: Sign In", "Tesla homepageCareersSkip to main content", "", "career5.successfactors.example", "https://career5.successfactors.example/x"])
+  for (const title of ["Candidate Profile", "Your session has expired.", "Your session is about to time out.", "Sign In", "Career Opportunities: Sign In", "Tesla homepageCareersSkip to main content", "LinkedIn Login, Sign in | LinkedIn", "Contoso Sign In | Careers", "", "career5.successfactors.example", "https://career5.successfactors.example/x"])
     assert.equal(genericTitle(title, url), true, title);
-  for (const title of ["Data Analyst Intern (73956)", "Software Engineer Intern - Autonomy", "Full-Stack Software Engineering Intern, Summer 2027"])
+  for (const title of ["Data Analyst Intern (73956)", "Software Engineer Intern - Autonomy", "Full-Stack Software Engineering Intern, Summer 2027", "Software Engineer, Login Services", "Sign-In Experience Engineer - Identity"])
     assert.equal(genericTitle(title, url), false, title);
 });
 

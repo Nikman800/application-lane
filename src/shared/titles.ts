@@ -6,7 +6,11 @@ export function genericTitle(title: string, url: string): boolean {
   try { host = new URL(url).hostname; } catch { /* not a URL: no host to compare with */ }
   return !text || text === host || /^https?:\/\//i.test(text) ||
     /^(candidate profile|my profile|profile|candidate home|my (applications?|account|dashboard)|sign ?in|log ?in|sign ?up|create (an )?account|your session (has expired|is about to time out|timed out)\.?|session (expired|timeout)|career opportunities|careers?|find a job|job search|search jobs|jobs|apply|application|job application|welcome)\b.{0,60}$/i.test(text) ||
-    /\bhomepage/i.test(text);
+    /\bhomepage/i.test(text) ||
+    // A sign-in page's own title, its site's name about it: "LinkedIn
+    // Login, Sign in | LinkedIn", a tab's title kept from the sign-in it
+    // passed through on its way to one employer's form.
+    /(^|[|,–-]\s*)(\S+\s+)?(log ?in|sign ?in)\b\s*([|,–-]|$)/i.test(text);
 }
 
 // Whether an address is one job's own page rather than a list or a search:
