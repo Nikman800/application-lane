@@ -199,7 +199,11 @@ export function questionTopic(question: string): Topic | undefined {
   if (!asked) return of(question);
   // "Are you one of the following?" asks about the list after it, as "these"
   // does about the text before (one employer's citizenship list, cc40f1fb).
-  return of(asked) ?? (/\b(this|these|that|those|the above|the following|such)\b/.test(normalize(asked)) ? of(question) : undefined);
+  // So does a last "question" that only qualifies the one before it ("Have
+  // you ever worked at Acme? Full-time, part-time, or as a contractor?"): it
+  // asks nothing of its own, with no question word to start it.
+  const qualifier = !/^(are|is|was|were|do|does|did|have|has|had|will|would|can|could|should|shall|may|might|must|what|which|when|where|who|whom|whose|why|how|if|please|list|describe|explain|tell|provide|select|indicate)\b/.test(normalize(asked));
+  return of(asked) ?? (qualifier || /\b(this|these|that|those|the above|the following|such)\b/.test(normalize(asked)) ? of(question) : undefined);
 }
 
 function standingTopic(field: Pick<Field, "label"> & { options?: string[] }, profile: Profile): Topic | undefined {

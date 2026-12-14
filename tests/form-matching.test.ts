@@ -3354,6 +3354,15 @@ test("the saved essential-functions Yes answers only that question, never whethe
   assert.equal(ask("If hired, are there any accommodations the company would need to provide so that you can perform all the essential functions and duties of the position being applied for?"), undefined, "the accommodations question is not answered from the essential-functions Yes");
 });
 
+// JazzHR: "Have you ever worked at Acme Partners? Full-time, part-time, or as a
+// contractor?", with the company applied to saved as one word ("acmepartners",
+// from the site's address): left to the AI step, which found no saved answer.
+test("'Have you ever worked at <company>? Full-time, part-time, or as a contractor?' is No for an applicant who never worked for the company", () => {
+  const never = Object.assign(profileSchema.parse({ ...profile, currentCompany: "Contoso", neverWorkedForApplyingCompanies: true }), { applyingTo: { country: "US", company: "acmepartners", title: "Software Engineer I" } });
+  const asked = field("Have you ever worked at Acme Partners? Full-time, part-time, or as a contractor?", { kind: "select", options: ["Yes", "No"], required: true });
+  assert.equal(proposals([asked], never)[0]?.value, "No", "the ever-worked-at question is No");
+});
+
 // A Greenhouse list named "<Company> Employment History" ("This includes
 // internships and full-time employment"), its options loaded when opened.
 // The AI step left it: no saved answer "establishes employment history".
