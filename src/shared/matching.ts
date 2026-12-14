@@ -26,7 +26,7 @@ import { isFluent, levelChoices, profileLanguages } from "./languages";
 import { profileFactAnswer, profileFactQuestion } from "./profile-facts";
 import globals from "../engine/config/globals.json" with { type: "json" };
 import { countriesNamed, countryCode, countryNamesOf, findRegion, placeCountry, regionsOf, type Geography } from "./geography";
-import { askedCountry, authorizationAnswer, authorizationEntry, citizenOf, citizenshipsOf, jobCountry, usCitizen, workAuthorizations } from "./authorization";
+import { askedCountry, authorizationAnswer, authorizationEntry, citizenOf, citizenshipsOf, jobCountry, usCitizen, usPerson, workAuthorizations } from "./authorization";
 
 const geography = globals as Geography;
 
@@ -990,6 +990,34 @@ export function profileAnswer(
   if (/\b(are|have) you (been |ever been )?(a |an )?(citizen|national|permanent resident|resident|foreign (person|national) (of|from))\b/.test(label) && sanctionedPlaces.test(label)) {
     const tie = sanctionedTie(profile);
     if (tie !== undefined) return { value: tie ? "Yes" : "No" };
+  }
+  // "Are you a U.S. citizen, a U.S. lawful permanent resident (i.e. green
+  // card holder), or a protected individual under 8 U.S.C. Sec. 1324b (e.g.
+  // refugee or asylum holder)?": a U.S. person, as the saved status says
+  // (one employer's Greenhouse export-control questions).
+  if (/\bu ?s citizen\b/.test(label) && /\bpermanent resident\b/.test(label) && /\b(protected individual|1324b|refugee|asylum|asylee)\b/.test(label)) {
+    const person = usPerson(profile);
+    if (person !== undefined) return { value: person ? "Yes" : "No" };
+  }
+  // "Are you a citizen of any country that is NOT included in the following
+  // list: Argentina, Australia, …?": Yes when one of the saved citizenships
+  // is not named there, No when every one is. Left when a citizenship's
+  // country is only partly named ("Korea" for the Republic of Korea).
+  const notListed = /\bcitizen of any country that is not (included )?(in|on) the following list\b(.*)$/.exec(label);
+  if (notListed) {
+    const listed = ` ${notListed[3]} `;
+    const citizenships = citizenshipsOf(profile);
+    const generic = /^(united|states|republic|kingdom|islands?|democratic|people|peoples|federal|of|the|and|saint|new|south|north|east|west)$/;
+    let outside = false;
+    let unsure = !citizenships.length;
+    for (const code of citizenships) {
+      const names = countryNames(code).map(normalize).filter((name) => name.length >= 4);
+      if (names.some((name) => listed.includes(` ${name} `))) continue;
+      if (names.some((name) => name.split(" ").some((word) => word.length >= 4 && !generic.test(word) && listed.includes(` ${word} `)))) unsure = true;
+      else outside = true;
+    }
+    if (outside) return { value: "Yes" };
+    if (!unsure) return { value: "No" };
   }
   // One box of a question's options that begins with Yes or No ("Yes, I
   // confirm the above", "No, I have remaining coursework"): the standing

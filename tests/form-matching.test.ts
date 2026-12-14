@@ -1544,6 +1544,24 @@ test("a US work authorization status list gets the applicant's saved status", ()
   assert.deepEqual(proposals([question], status("visa")), []);
 });
 
+// One employer's Greenhouse export-control questions, as combo boxes whose
+// options load when opened.
+test("export-control citizenship questions are answered from the saved citizenships and US status", () => {
+  const person = field("Are you a U.S. citizen, a U.S. lawful permanent resident (i.e. green card holder), or a protected individual under 8 U.S.C. Sec. 1324b (e.g. refugee or asylum holder)?", { kind: "combobox", options: [] });
+  const listed = field("Are you a citizen of any country that is NOT included in the following list: Argentina, Australia, Austria, Belgium, Brazil, Canada, Germany, India, Japan, the Republic of Korea, Mexico, United Arab Emirates, United Kingdom, or Vietnam?", { kind: "combobox", options: [] });
+  const of = (citizenships: string[], status = "citizen", country = "US") =>
+    profileSchema.parse({ ...profile, country: "United States of America", citizenships, workAuthorization: [{ country, status, needsSponsorship: false }] });
+  assert.equal(proposals([person], of(["US"]))[0]?.value, "Yes", "a US citizen is one");
+  assert.equal(proposals([person], of([], "permanent-resident"))[0]?.value, "Yes", "so is a permanent resident");
+  // The United States is not on the list: a US citizen is a citizen of a
+  // country not included.
+  assert.equal(proposals([listed], of(["US"]))[0]?.value, "Yes", "a US citizen is a citizen of a country not listed");
+  assert.equal(proposals([listed], of(["CA"], "visa"))[0]?.value, "No", "a Canadian citizen's country is listed");
+  assert.equal(proposals([listed], of(["CA", "US"]))[0]?.value, "Yes", "one citizenship outside the list is enough");
+  // No saved citizenship: left.
+  assert.deepEqual(proposals([listed], profileSchema.parse({ ...profile, citizenships: [], workAuthorization: [] })), []);
+});
+
 test("relocation assistance in a permanent-address request does not infer an address", () => {
   const label = "Please provide your permanent address (city, state, zip code). We use this information to determine eligibility for relocation assistance for the internship. A permanent address is your long-term, stable address.";
   const p = { ...profile, willingToRelocate: "Yes", answers: [{ question: "Are you willing to relocate?", answer: "Yes" }] };
