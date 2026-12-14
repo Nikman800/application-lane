@@ -178,3 +178,46 @@ test("a row's own state asked as Employer State or Province is the row's, by nam
   assert.equal(employer?.value, "Arizona");
   assert.ok(employer?.choices?.includes("AZ"));
 });
+
+// A Workday questionnaire's "Are you of legal age to work in the country in
+// which this position will be based?" (an unopened Yes/No list): the job's
+// country, from its posting, sets the age, and an adult is of working age in
+// a country Lane knows. It went to the AI step, which declined.
+test("legal working age in the job's country is answered for an adult where the country is known", () => {
+  const label = "Are you of legal age to work in the country in which this position will be based?";
+  const list = { kind: "combobox" as const, options: [] };
+  const inUS = { ...profile, applyingTo: { country: "United States", location: "San Jose, CA" } };
+  assert.equal(profileFactAnswer(field(label, list), inUS, now)?.value, "Yes");
+  assert.equal(profileFactAnswer(field(label), inUS, now)?.value, "Yes");
+  // The saved 18+ answer alone, with no birthday, is evidence too.
+  assert.equal(profileFactAnswer(field(label, list), { ...inUS, dateOfBirth: "", age18OrOlder: "Yes" }, now)?.value, "Yes");
+  // Unknown or unlisted country, no country, a minor, or facts that disagree: left.
+  assert.equal(profileFactAnswer(field(label, list), profile, now), undefined);
+  assert.equal(profileFactAnswer(field(label, list), { ...profile, applyingTo: { country: "Japan" } }, now), undefined);
+  assert.equal(profileFactAnswer(field(label, list), { ...inUS, dateOfBirth: "2010-01-01" }, now), undefined);
+  assert.equal(profileFactAnswer(field(label, list), { ...inUS, age18OrOlder: "No" }, now), undefined);
+  assert.equal(profileFactAnswer(field(label, list), { ...inUS, dateOfBirth: "", age18OrOlder: "" }, now), undefined);
+  // Never the AI step's to guess, and not an authorization or document question.
+  assert.equal(value(label, profile), undefined);
+  assert.equal(value(label, inUS), "Yes");
+  assert.equal(profileFactAnswer(field("If you are offered employment, can you provide documentation establishing your identity and right to work in the country where this position will be based?"), inUS, now), undefined);
+  assert.equal(profileFactAnswer(field("Are you legally authorized to work in the country in which this position will be based?"), inUS, now), undefined);
+});
+
+// "Do you intend to return to a degree-seeking program at the conclusion of
+// the internship for at least 1 more term?" (Ashby): a degree under way until
+// the internship's end, named in its title, says Yes.
+test("returning to a degree program after the internship is answered from the role's education and the internship's end", () => {
+  const label = "Do you intend to return to a degree-seeking program at the conclusion of the internship for at least 1 more term?";
+  const role = (title: string, endDate = "2027-12") => ({
+    ...profile,
+    education: [{ ...profile.education[0], endDate }, profile.education[1]],
+    applyingTo: { title },
+  });
+  assert.equal(profileFactAnswer(field(label), role("Software Engineering Intern - Apps (May/June - December 2027)"), now)?.value, "Yes");
+  assert.equal(profileFactAnswer(field(label), role("Machine Learning Intern, Summer 2027"), now)?.value, "Yes");
+  // A degree that ends before the internship, or a title with no end: left.
+  assert.equal(profileFactAnswer(field(label), role("Software Engineering Intern (May - December 2027)", "2027-05"), now), undefined);
+  assert.equal(profileFactAnswer(field(label), role("Software Engineering Intern"), now), undefined);
+  assert.equal(value(label, role("Software Engineering Intern")), undefined);
+});

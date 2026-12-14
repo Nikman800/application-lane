@@ -5,6 +5,7 @@ import { degreeAliases, degreeLevel, graduated, highestRow, latestRow, levelRank
 import { writtenDate } from "./dates";
 import { schoolNames } from "./schools";
 import { timeZoneAnswer, timeZoneQuestion } from "./time-zone";
+import { jobCountry } from "./authorization";
 
 type Answer = Pick<Proposal, "value" | "choices" | "numeric">;
 type Education = Profile["education"][number];
@@ -87,6 +88,51 @@ export function ageAnswer(field: Field, profile: Profile, now = new Date()): Ans
   }
 }
 
+// "Are you of legal age to work in the country in which this position will
+// be based?" (a Workday questionnaire): the job's country, from its posting,
+// sets the age. In each country listed an adult is of working age; another
+// country, an unknown one, an applicant under 18 or a birthday that
+// disagrees with the saved 18+ answer is left for the applicant.
+const adultWorksIn = new Set(["US", "CA", "GB", "IE", "IN", "AU", "NZ"]);
+function workingAgeQuestion(label: string): boolean {
+  const q = question(label);
+  return /^are you (of )?(the )?legal (working )?age to work in the (country|location) (in which|where) (this|the) (position|job|role) (will be|is) (based|located)$/.test(q) ||
+    /^are you of legal working age in the (country|location) (in which|where) (this|the) (position|job|role) (will be|is) (based|located)$/.test(q);
+}
+function workingAgeAnswer(field: Field, profile: Profile, now: Date): Answer | undefined {
+  const country = jobCountry(profile);
+  if (!country || !adultWorksIn.has(country)) return;
+  const saved = profile.age18OrOlder.trim().toLowerCase();
+  const age = ageInYears(profile.dateOfBirth, now);
+  if (age !== undefined && ((saved === "yes" && age < 18) || (saved === "no" && age >= 18))) return;
+  const adult = age !== undefined ? age >= 18 : saved === "yes";
+  return adult ? binary(true, field) : undefined;
+}
+
+// "Do you intend to return to a degree-seeking program at the conclusion of
+// the internship for at least 1 more term?": a degree under way until the
+// internship ends (the role's own education, after its job-type override)
+// says Yes. The internship's end is read from its title ("May/June -
+// December 2027", "Summer 2027"); one that names none, or a degree that ends
+// first, is left for the applicant.
+function returnQuestion(label: string): boolean {
+  return /^(do you intend to|do you plan to|are you planning to|will you|are you going to) (return|be returning|go back) to (a |an |your )?(degree seeking program|degree program|school|university|college|your studies|studies)( (at|after) the (conclusion|end) of (the|this|your) internship| after (the|this|your) internship)( for at least (1|one) (more |additional )?(term|semester|quarter))?$/.test(question(label));
+}
+const months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+function internshipEnd(title: string): string | undefined {
+  const text = title.toLowerCase();
+  const dated = [...text.matchAll(/\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(20\d{2})\b/g)].pop();
+  const season = [...text.matchAll(/\b(spring|summer|fall|autumn)\s+(20\d{2})\b/g)].pop();
+  if (dated && (!season || dated.index! > season.index!)) return `${dated[2]}-${String(months.indexOf(dated[1]) + 1).padStart(2, "0")}`;
+  if (season) return `${season[2]}-${({ spring: "05", summer: "08", fall: "12", autumn: "12" } as Record<string, string>)[season[1]]}`;
+}
+function returnAnswer(field: Field, profile: Profile, now: Date): Answer | undefined {
+  const ends = internshipEnd(profile.applyingTo?.title || "");
+  if (!ends) return;
+  const rows = currentRows(profile, now).filter(row => /^\d{4}-\d{2}/.test(row.endDate || ""));
+  return rows.some(row => row.endDate.slice(0, 7) >= ends) ? binary(true, field) : undefined;
+}
+
 function currentRows(profile: Profile, now: Date): Education[] {
   const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   return profile.education.filter(row => studying(row, now) === true && (!row.startDate || row.startDate.slice(0, 7) <= month));
@@ -126,7 +172,7 @@ function degreeHeldQuestion(field: Field): { levels: string[]; fields?: string[]
 // fact is a reason to leave them for the applicant, not to ask AI to guess.
 export function profileFactQuestion(field: Field): boolean {
   const q = question(field.label);
-  return Boolean(timeZoneQuestion(field.label) || ageTest(field.label) || educationQuestion(field) || degreeHeldQuestion(field) ||
+  return Boolean(timeZoneQuestion(field.label) || ageTest(field.label) || workingAgeQuestion(field.label) || returnQuestion(field.label) || educationQuestion(field) || degreeHeldQuestion(field) ||
     /^(what (is|s) )?(your )?(current )?age( range| group| bracket)?$|^how old are you$|^(date of birth|birth date|birthdate|dob)( (mm dd yyyy|dd mm yyyy|yyyy mm dd))?$/.test(q));
 }
 
@@ -184,6 +230,8 @@ export function profileFactAnswer(field: Field, profile: Profile, now = new Date
   const q = question(field.label);
   if (timeZoneQuestion(field.label)) return timeZoneAnswer(field.label, field.options, profile.timeZone, now);
   if (ageTest(field.label)) return ageAnswer(field, profile, now);
+  if (workingAgeQuestion(field.label)) return workingAgeAnswer(field, profile, now);
+  if (returnQuestion(field.label)) return returnAnswer(field, profile, now);
   // "If you are under the age of 18, please list your age. If not
   // applicable, enter N/A." (UKG Pro): an adult enters N/A.
   if (/\bunder (the age of )?18\b.*\b(list|enter|state|provide) (your )?age\b.*\b(n a|not applicable)\b/.test(q)) {
