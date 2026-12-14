@@ -997,7 +997,19 @@ export function profileAnswer(
   // (one employer's Greenhouse export-control questions).
   if (/\bu ?s citizen\b/.test(label) && /\bpermanent resident\b/.test(label) && /\b(protected individual|1324b|refugee|asylum|asylee)\b/.test(label)) {
     const person = usPerson(profile);
-    if (person !== undefined) return { value: person ? "Yes" : "No" };
+    // Its list may name the status instead ("U.S. Citizen", "U.S. lawful
+    // permanent resident - Green card", "Protected individual … - Refugee",
+    // "None of the above"): the one the saved US status names.
+    const named = field.options.filter((option) => !/^(yes|no)\b/i.test(option.trim()));
+    if (named.length >= 2) {
+      const status = authorizationEntry(profile, "United States")?.status;
+      const citizen = usCitizen(profile);
+      const pick = citizen ? named.find((option) => /\bu ?s citizen\b/.test(normalize(option)))
+        : status === "permanent-resident" ? named.find((option) => /\b(permanent resident|green card)\b/.test(normalize(option)))
+        : person === false ? named.find((option) => /^none of (the )?above\b/.test(normalize(option)))
+        : undefined;
+      if (pick) return { value: pick };
+    } else if (person !== undefined) return { value: person ? "Yes" : "No" };
   }
   // "Are you a citizen of any country that is NOT included in the following
   // list: Argentina, Australia, …?": Yes when one of the saved citizenships

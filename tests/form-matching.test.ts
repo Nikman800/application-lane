@@ -1553,6 +1553,12 @@ test("export-control citizenship questions are answered from the saved citizensh
     profileSchema.parse({ ...profile, country: "United States of America", citizenships, workAuthorization: [{ country, status, needsSponsorship: false }] });
   assert.equal(proposals([person], of(["US"]))[0]?.value, "Yes", "a US citizen is one");
   assert.equal(proposals([person], of([], "permanent-resident"))[0]?.value, "Yes", "so is a permanent resident");
+  // Its list naming the status, as the live form's does once opened.
+  const statuses = ["U.S. Citizen", "U.S. lawful permanent resident - Green card", "Protected individual under 8 U.S.C. Sec. 1324b - Refugee", "Protected individual under 8 U.S.C. Sec. 1324b - Asylum", "None of the above"];
+  const named = { ...person, options: statuses };
+  assert.equal(proposals([named], of(["US"]))[0]?.value, "U.S. Citizen", "a citizen's status is picked by name");
+  assert.equal(proposals([named], of([], "permanent-resident"))[0]?.value, "U.S. lawful permanent resident - Green card");
+  assert.equal(proposals([named], of(["IN"], "visa"))[0]?.value, "None of the above");
   // The United States is not on the list: a US citizen is a citizen of a
   // country not included.
   assert.equal(proposals([listed], of(["US"]))[0]?.value, "Yes", "a US citizen is a citizen of a country not listed");
