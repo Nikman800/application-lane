@@ -1554,6 +1554,10 @@ test("a source list with no Other takes Job Board, and the box beside it names A
   const chosen = { ...list, value: "Job Board" };
   const specify = field("Please specify", { kind: "text" });
   assert.equal(proposals([chosen, specify], p).find((item) => item.fieldId === specify.id)?.value, "Application Lane");
+  // After Job Board the box becomes a list of boards: Application Lane is
+  // under its Other Job Board.
+  const boards = field("Please specify", { kind: "select", options: ["CareerBuilder", "GitHub", "Glassdoor", "Indeed", "LinkedIn", "University/College Job Board", "ZipRecruiter", "Other Job Board"] });
+  assert.equal(proposals([chosen, boards], p).find((item) => item.fieldId === boards.id)?.value, "Other Job Board", "the board list's Other Job Board");
 });
 
 // One employer's Greenhouse export-control questions, as combo boxes whose

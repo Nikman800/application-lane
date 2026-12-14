@@ -3000,7 +3000,18 @@ function spokenLanguage(field: Field, fields: Field[], profile: Profile): { valu
   return undefined;
 }
 function hearAboutSpecify(field: Field, fields: Field[], profile: Profile): string | undefined {
-  if (!/^(text|textarea)$/.test(field.kind) || field.value) return undefined;
+  if (field.value) return undefined;
+  // A list in its place, naming the source within the one chosen: after
+  // "Job Board", one employer's iCIMS asks "Please specify" from CareerBuilder,
+  // GitHub, …, "Other Job Board". Application Lane is under its Other.
+  if (/^(select|combobox)$/.test(field.kind) && field.options.length && /\bplease specify\b|^specify\b/.test(normalize(field.label))) {
+    const at = fields.indexOf(field);
+    const before = fields.slice(Math.max(0, at - 3), at).reverse().find((other) => hearQuestion.test(normalize(other.question || other.label)));
+    const sources = heardSources(profile);
+    if (!before?.value || !sources.includes(HEARD_DEFAULT)) return undefined;
+    return field.options.find((option) => /^other\b|\bother$/i.test(option.trim()) && !/\bevent\b/i.test(option));
+  }
+  if (!/^(text|textarea)$/.test(field.kind)) return undefined;
   const label = normalize(field.label);
   // A box that says itself it follows the list, for a source the list does
   // not offer: "Where else did you hear about this opportunity, that is not
