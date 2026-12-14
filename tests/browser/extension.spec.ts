@@ -22594,6 +22594,58 @@ test("a list drawn as a link with no address is chosen from", async () => {
 // geolocation server, whose results come after typing (one keystroke behind),
 // worded "100 East Mill Way, Blacksburg, VA 24060" with the first item always
 // "— Enter Manually —", and the same address listed more than once.
+// iCIMS redraws a searched list with only its "— Make a Selection —" entry
+// the moment a key is released, and lists the server's answer a second
+// later: that lone entry was taken for the answer, and a job's Country (India,
+// not on the first page) and State were left on what the resume parser gave.
+test("an iCIMS search list showing only Make a Selection while its server looks waits for the answer", async () => {
+  test.setTimeout(120000);
+  await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, address: "", addressLine2: "", city: "Hyderabad", state: "", postalCode: "", country: "India" } });
+  const site = atsOrigins[4];
+  const first = ["United States", "Canada", "Afghanistan", "Åland Islands", "Albania"];
+  await context.route(`${site}/jobs/4/intern/country**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><meta charset="utf-8"><title>Profile</title><style>.dropdown-invisible, .dropdown-hide { display: none; }</style><body><form onsubmit="return false">
+        <div class="iCIMS_TableRow"><div class="iCIMS_InfoField iCIMS_TableCell"><label id="label_-1_PersonProfileFields.AddressCountry" class="iCIMS_LabelText">Country</label></div><div class="iCIMS_InfoData iCIMS_TableCell"><select id="-1_PersonProfileFields.AddressCountry" name="-1_PersonProfileFields.AddressCountry" data-label="Country" class="iCIMS_Forms_Global customFieldContainer iCIMS_Forms_IdDropDown iCIMS_Forms_RequiredField form-control dropdown-hide" icimsdropdown-enabled="1" icimsdropdown-ajax="1" icimsdropdown-search="1" style="display:none" aria-required="true" i_required="true"><option value="" selected=""></option></select><a id="-1_PersonProfileFields.AddressCountry_icimsDropdown" class="dropdown-select" aria-expanded="false" tabindex="0" aria-labelledby="label_-1_PersonProfileFields.AddressCountry" aria-required="true" role="combobox" aria-label="Country"><span class="dropdown-text"><span class="dropdown-placeholder">— Make a Selection —</span></span><div class="dropdown-arrow-container"><i class="dropdown-arrow"></i></div></a><div id="-1_PersonProfileFields.AddressCountry_icimsDropdown_ctnr" class="dropdown-container dropdown-invisible" aria-expanded="false"><input type="text" class="dropdown-search" autocomplete="off" placeholder="— Type to Search —" title="— Type to Search —" aria-label="— Type to Search —" role="combobox" aria-autocomplete="list"><div aria-live="polite"><ul id="-1_PersonProfileFields.AddressCountry_dropdown-results" class="dropdown-results" role="listbox"></ul></div></div></div></div>
+      </form><script>
+        window.picks = [];
+        const anchor = document.getElementById("-1_PersonProfileFields.AddressCountry_icimsDropdown");
+        const ctnr = document.getElementById("-1_PersonProfileFields.AddressCountry_icimsDropdown_ctnr");
+        const search = ctnr.querySelector("input.dropdown-search");
+        const list = ctnr.querySelector("ul.dropdown-results");
+        const id = "-1_PersonProfileFields.AddressCountry";
+        const item = (name, index) => '<li id="result-selectable_' + id + '_' + index + '" class="dropdown-result result-selectable" role="option" dropdown-index="' + index + '" title="' + name + '" aria-label="' + name + '">' + (index === -1 ? '<span class="dropdown-placeholder">' + name + '</span>' : name) + '</li>';
+        const draw = (names) => { list.innerHTML = item("— Make a Selection —", -1) + names.map((name, index) => item(name, index)).join(""); };
+        draw(${JSON.stringify(first)});
+        const show = (open) => { ctnr.classList.toggle("dropdown-invisible", !open); anchor.setAttribute("aria-expanded", String(open)); };
+        anchor.addEventListener("mousedown", () => show(anchor.getAttribute("aria-expanded") !== "true"));
+        let asked = 0;
+        search.addEventListener("keyup", () => {
+          const query = search.value;
+          const ask = ++asked;
+          // At once: only the placeholder, while the server looks.
+          draw([]);
+          setTimeout(() => { if (ask === asked) draw(["India", "Indiana Islands"].filter((name) => query && name.toLowerCase().startsWith(query.toLowerCase()))); }, 1500);
+        });
+        list.addEventListener("click", (event) => {
+          const picked = event.target.closest("li");
+          if (!picked || picked.getAttribute("dropdown-index") === "-1") return;
+          window.picks.push(picked.textContent);
+          anchor.querySelector(".dropdown-text").textContent = picked.textContent;
+          document.getElementById(id).innerHTML = '<option value="' + picked.textContent + '" selected>' + picked.textContent + '</option>';
+          show(false);
+        });
+      </script></body>`,
+    }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${site}/jobs/4/intern/country?from=profile`);
+  await enqueue([page]);
+  await expect(page.locator('[id="-1_PersonProfileFields.AddressCountry_icimsDropdown"] .dropdown-text')).toHaveText("India", { timeout: 90000 });
+  expect(await page.evaluate(() => (window as any).picks)).toEqual(["India"]);
+});
+
 test("an iCIMS street search picks the listing of the saved street in its city", async () => {
   test.setTimeout(120000);
   await ui({ type: "API", path: "/v1/profile", method: "PUT", body: { ...profile, address: "100 E. Mill Way", addressLine2: "", city: "Blacksburg", state: "VA", postalCode: "24060", country: "United States" } });

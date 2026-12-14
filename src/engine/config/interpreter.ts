@@ -997,7 +997,12 @@ async function searchDropdown(
   const results = () =>
     select2
       ? [...(list()?.querySelectorAll('li.select2-results__option[role="option"]:not(.loading-results):not(.select2-results__message):not([aria-disabled="true"])') || [])]
-      : [...(row?.querySelectorAll("ul.dropdown-results li.result-selectable") || [])];
+      // iCIMS redraws its list with only "— Make a Selection —" the moment a
+      // search is typed, while its server looks: read as the search's answer,
+      // a job's Country gave up on India a moment before it was listed.
+      : [...(row?.querySelectorAll("ul.dropdown-results li.result-selectable") || [])].filter((item) =>
+          item.getAttribute("dropdown-index") !== "-1" && !/_-1$/.test(item.id) &&
+          !/^[—–-]*\s*make a selection\s*[—–-]*$/i.test((item.textContent || "").trim()));
   const label = (item: Element) => (item.textContent || "").replace(/\s+/g, " ").trim();
   const signature = () => results().map(label).join("\n");
   // What Select2 picks lands in the hidden select beside it: guarded with
@@ -1134,7 +1139,9 @@ async function searchDropdown(
       const now = signature();
       // Select2 shows "Searching…" until the site answers: not an answer.
       const loading = select2 && Boolean(list()?.querySelector(".loading-results"));
-      settled = now !== unfiltered && now === previous && !loading;
+      // An empty list is not an answer either: it waits, below, for the
+      // server or for three steady seconds of nothing.
+      settled = Boolean(now) && now !== unfiltered && now === previous && !loading;
       // Nothing found (an empty list, steady for over three seconds): iCIMS'
       // State list asks its server a second after the last key and takes
       // another half second to answer, so a shorter wait gave up just
