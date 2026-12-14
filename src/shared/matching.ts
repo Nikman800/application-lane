@@ -1950,8 +1950,10 @@ function experienceAndDemographicsAnswer({ field, profile, label, saved, asked }
       // A Yes/No list ("Are you a veteran or active member of the Armed
       // Forces?") says it "No"; the typed "I am not a veteran" matched none
       // of its options.
-      // Greenhouse words it "No, I am not a veteran or active member".
-      No: military === "No" ? ["I am not a veteran", "Not a veteran", ...protectedNo, "No", "No, I am not a veteran or active member", "No, I am not a veteran"] : protectedNo,
+      // Greenhouse words it "No, I am not a veteran or active member";
+      // Eightfold "I am neither a protected or non-protected US veteran"
+      // (beside "I am a US veteran in a non-protected status").
+      No: military === "No" ? ["I am not a veteran", "Not a veteran", ...protectedNo, "No", "No, I am not a veteran or active member", "No, I am not a veteran", "I am neither a protected or non-protected US veteran"] : protectedNo,
       Decline: ["Decline to answer", "Not disclosed", "I do not wish to self-identify", "I don't wish to answer", "Prefer not to say"],
     };
     const names = wordings[answer];

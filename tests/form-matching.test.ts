@@ -2623,6 +2623,9 @@ test("a veteran Yes/No list whose options load when it opens gets No for a saved
   assert.equal(pickListOption(proposal, options, (option) => option), "No");
   const worded = ["Yes, I am a veteran or active member", "No, I am not a veteran or active member", "I prefer to self-describe", "I don't wish to answer"];
   assert.equal(pickListOption(proposal, worded, (option) => option), "No, I am not a veteran or active member");
+  // Eightfold's list, with a non-protected veteran beside the one who never served.
+  const statuses = ["I am a US veteran in a protected status", "I am a US veteran in a non-protected status", "I am neither a protected or non-protected US veteran", "I do not wish to self-identify"];
+  assert.equal(pickListOption(proposal, statuses, (option) => option), "I am neither a protected or non-protected US veteran", "Eightfold's never-served wording is chosen");
   // Not known whether they served: nothing is said for them.
   const unknown = proposals([field(label, { kind: "combobox", options: [] })], profileSchema.parse({ ...profile, veteranStatus: "I am not a veteran" }))[0];
   assert.equal(unknown && pickListOption(unknown, options, (option) => option), undefined);
