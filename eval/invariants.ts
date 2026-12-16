@@ -157,7 +157,9 @@ const shapes: Shape[] = [
   },
   {
     asks: /\b(url|website|web site|linkedin|github|portfolio|personal site)\b/i,
-    except: /\b(hear|how did|source|referr|other)\b/i,
+    // Nor a yes/no question naming those sites as companies ("Are you
+    // employed by a subsidiary (e.g., LinkedIn, GitHub)?").
+    except: /\b(hear|how did|source|referr|other)\b|^(are|have|has|do|does|did|will|would|can|could|is|were|was)\b/i,
     fits: (v) => /^(https?:\/\/)?[^\s/]+\.[^\s]{2,}$/i.test(v),
     wants: "a web address",
   },
